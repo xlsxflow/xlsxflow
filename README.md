@@ -364,13 +364,21 @@ Read benchmark: a 100,000 × 10 file written by ExcelJS (shared strings, numbers
 | | Core (free) | Pro |
 |---|---|---|
 | Read, write and edit `.xlsx` / `.xlsm`, styles, formulas, images, tables, notes | Yes | Yes |
-| Read `.xls`, read and write `.ods` | Yes | Yes |
+| Read `.xls` and `.xlsb`, read and write `.ods` | Yes | Yes |
 | Fill Excel templates with data, repeating rows for lists | | Yes |
 | Add column, bar, line, area and pie charts | | Yes |
 | Add pivot tables | | Yes |
 | Open and save password-protected `.xlsx` files | | Yes |
 
-Pro is $5 per developer, paid once, with a perpetual licence and a year of updates. Get it, and your licence key, on the [XlsxFlow website](https://www.xlsxflow.workers.dev/#pro). See the [Pro README](https://www.npmjs.com/package/@xlsxflow/pro) for details.
+```typescript
+import { createBlobReader } from '@xlsxflow/core';
+import { setLicenseKey, fillTemplate } from '@xlsxflow/pro';
+
+await setLicenseKey(process.env.XLSXFLOW_LICENSE); // once, at startup
+const report = fillTemplate(createBlobReader(template), { data: { customer: 'ACME', items } });
+```
+
+Pro is $5 per developer, paid once, with a perpetual licence and a year of updates. It is free for the first 100 developers during the beta. Get it, and your licence key, on the [XlsxFlow website](https://www.xlsxflow.workers.dev/#pro). The [Pro README](https://www.npmjs.com/package/@xlsxflow/pro) covers templates, charts, pivot tables and passwords, with their limits.
 
 ## Changelog
 

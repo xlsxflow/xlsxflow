@@ -6,6 +6,7 @@ import CopyCommand from "./copy-command";
 // Polar checkout link; BETATEST100 is applied in the link, and Polar returns buyers to #licence with checkout_id
 const CHECKOUT_URL = "https://buy.polar.sh/polar_cl_emToZA1TYdXDlOgadK1TvNlJ0EHjymNwIDCYT1haXzq";
 const REPO = "https://github.com/xlsxflow/xlsxflow";
+const PRO_DOCS = "https://www.npmjs.com/package/@xlsxflow/pro";
 const CONTACT = "palikaomkar@gmail.com";
 
 const READ = `import { SheetReader, createBlobReader } from '@xlsxflow/core';
@@ -21,6 +22,20 @@ const writer = new SheetWriter();
 writer.addSheet('Report', rowsFromDatabase()); // an array or async iterable
 const xlsx = writer.write(); // ReadableStream<Uint8Array>
 return new Response(xlsx);`;
+
+const PRO = `import { createBlobReader } from '@xlsxflow/core';
+import { setLicenseKey, fillTemplate } from '@xlsxflow/pro';
+
+// Once, at startup
+await setLicenseKey(process.env.XLSXFLOW_LICENSE);
+
+// A report designed in Excel, with cells
+// like {{customer}} and {{items.price}}
+const filled = fillTemplate(createBlobReader(template), {
+  data: { customer: 'ACME', items }, // a row per item
+});
+return new Response(filled); // a stream
+`.trim();
 
 const FEATURES: [string, boolean][] = [
   ["Read .xlsx, .xlsm, .xlsb, .xls and .ods", true],
@@ -277,6 +292,11 @@ export default async function Home() {
                   </tbody>
                 </table>
               </div>
+              <h3 className="font-semibold mt-10 mb-3">Fill a template</h3>
+              <pre className="bg-head border border-grid p-4 text-[13px] leading-relaxed font-mono overflow-x-auto"><code>{PRO}</code></pre>
+              <p className="mt-3 text-muted">
+                Charts, pivot tables and passwords have examples and limits in the <a href={PRO_DOCS} className={`${link} text-ink`}>Pro documentation</a>.
+              </p>
             </div>
 
             <div className="flex flex-col gap-5 md:pt-3">
@@ -309,6 +329,7 @@ export default async function Home() {
               </div>
               <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
                 <a href={CHECKOUT_URL} className="px-5 py-2.5 rounded-sm bg-accent text-accent-ink font-medium hover:opacity-90">Get Pro free</a>
+                <a href={PRO_DOCS} className={link}>Pro documentation</a>
                 <a href="/pro-licence.txt" className={link}>Licence agreement</a>
               </div>
             </div>
