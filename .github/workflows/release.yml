@@ -1,7 +1,8 @@
 name: Release
 
 # Runs when core's package.json changes on main. Publishes the version to npm (trusted publishing,
-# with provenance) and to GitHub Packages; a registry that already has the version is skipped.
+# with provenance) and to GitHub Packages, then makes a GitHub Release with the npm tarball and its
+# signed provenance. A registry that already has the version is skipped, and so is an existing release.
 on:
   push:
     branches: [main]
@@ -49,3 +50,23 @@ jobs:
         working-directory: packages/core
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  github-release:
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # the release and its tag
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create the release
+        run: |
+          version=$(node -p "require('./packages/core/package.json').version")
+          if gh release view "v$version" >/dev/null 2>&1; then echo "Release v$version exists"; exit 0; fi
+          out="$RUNNER_TEMP/release" file="xlsxflow-core-$version.tgz"
+          node packages/core/scripts/release-assets.mjs "$version" "$out"
+          gh attestation verify "$out/$file" --bundle "$out/$file.intoto.jsonl" --digest-alg sha512 --repo "$GITHUB_REPOSITORY"
+          gh release create "v$version" "$out/$file" "$out/$file.intoto.jsonl" --title "$version" --notes-file "$out/notes.md" --target "$(cat "$out/commit")"
+        env:
+          GH_TOKEN: ${{ github.token }}
