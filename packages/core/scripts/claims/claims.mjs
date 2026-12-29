@@ -1,6 +1,7 @@
 // README claims that need only Web APIs. Runs unchanged on Node, Bun, Deno, browsers and Workers:
 // run(lib, fixtures) -> [{ name, ok, error }]. fixtures: the FIXTURES files from test/fixtures, as Uint8Array.
-export const FIXTURES = { xls: 'excel-made.xls', ods: 'excel-made.ods', xlsx: 'excel-made.xlsx', png: 'red-40x20.png', jpg: 'blue-30x60.jpg', gif: '12x7.gif', encrypted: 'encrypted.xlsx' };
+export const FIXTURES = { xls: 'excel-made.xls', ods: 'excel-made.ods', xlsx: 'excel-made.xlsx', png: 'red-40x20.png', jpg: 'blue-30x60.jpg', gif: '12x7.gif', encrypted: 'encrypted.xlsx',
+  xlsb: 'excel-made-dense.xlsb', xlsbTwin: 'excel-made-dense.xlsx' };
 
 export async function run(lib, fx) {
   const { SheetReader, SheetWriter, SheetEditor, OdsWriter, createBlobReader, parseCsv, sheetToJson, streamToCsv,
@@ -275,6 +276,10 @@ export async function run(lib, fx) {
     const [a, b, c] = await Promise.all([rows(fx.xlsx), rows(fx.xls), rows(fx.ods)]);
     eq(strip(b), strip(a), '.xls');
     eq(strip(c), strip(a), '.ods');
+  });
+  await t('.xlsb and .xlsx of one Excel workbook read the same cells, styles and formatted text', async () => {
+    const options = { styles: true, formatted: true };
+    eq(await rows(fx.xlsb, options), await rows(fx.xlsbTwin, options));
   });
   await t('.xls and .ods: readWorkbook gives the same sheets, names and title', async () => {
     const info = async (b) => { const i = await new SheetReader().readWorkbook(reader(b)); return [i.sheets, i.definedNames.map((d) => d.name).sort()]; };

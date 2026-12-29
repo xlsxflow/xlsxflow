@@ -5,10 +5,12 @@
 ### Added
 
 - `parseCsv` takes `dates`, a list of formats such as `'yyyy-mm-dd'` or `'d/m/yyyy'`. Fields in one of them become `Date` values; without the option, dates stay text as before.
+- `SheetReader` reads `.xlsb` (Excel Binary Workbook): values, dates, styles, formatted text, merges, hyperlinks, notes, images and names, streamed like `.xlsx`. Formula text, rich text runs and data validations are not read.
 - Reading and editing ZIP64 archives, which some programs write whatever the file's size, and which sheets over 4 GiB need.
 
 ### Fixed
 
+- `SheetEditor` gave back a broken file when asked to add a sheet to an `.ods` file; it now refuses files that are not `.xlsx` or `.xlsm`.
 - `SheetEditor` lost edits without an error when a sheet's file inside the package was named in another case than its relationship (`Sheet1.xml` and `sheet1.xml`), which Excel accepts.
 - Workbooks whose parts are named with backslashes, a leading slash or percent-encoding are read.
 - A sheet name written with a bare `>` is found, commented-out sheets are not listed, and workbook parts in UTF-16 are read.

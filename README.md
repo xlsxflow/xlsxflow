@@ -3,7 +3,7 @@
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/xlsxflow/xlsxflow/main/assets/logo-wordmark-dark.svg" />
     <img src="https://raw.githubusercontent.com/xlsxflow/xlsxflow/main/assets/logo-wordmark.svg" alt="XlsxFlow" width="320" />
   </picture>
-  <p><strong>Streaming .xlsx reader, writer and editor for JavaScript. Also reads .xls and .ods, and writes .ods.</strong></p>
+  <p><strong>Streaming .xlsx reader, writer and editor for JavaScript. Also reads .xls, .xlsb and .ods, and writes .ods.</strong></p>
   
   [![npm version](https://img.shields.io/npm/v/@xlsxflow/core.svg?style=flat-square)](https://www.npmjs.com/package/@xlsxflow/core)
   [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](https://opensource.org/licenses/MIT)
@@ -36,7 +36,7 @@ Rows are read and written one at a time instead of loading the whole workbook, s
 - **Runs anywhere with Web APIs**: tested on Node 20.12 and later, Bun, Deno, Chrome, Firefox, Safari (WebKit) and Cloudflare Workers (without `nodejs_compat`). Browsers need `CompressionStream` with `deflate-raw`: Chrome 103+, Firefox 113+, Safari 16.4+; older ones get an error saying so.
 - **Read, write and edit**: stream rows out of a file, generate one on the fly, or change cells, rows, columns and sheets of an existing file while keeping everything else in it.
 - **Styles and formulas**: fonts, fills, borders, alignment, number formats, conditional formats, validations, tables, notes, hyperlinks, autofilters, images, protection and page setup. Formulas and styles read back too.
-- **Older and open formats**: the same reader opens Excel 97-2003 `.xls` files and OpenDocument `.ods` files, and `OdsWriter` writes `.ods`.
+- **Older and open formats**: the same reader opens Excel 97-2003 `.xls` files, binary `.xlsb` workbooks and OpenDocument `.ods` files, and `OdsWriter` writes `.ods`.
 
 ## Installation
 
@@ -162,16 +162,18 @@ parseCsv(csvStream, { dates: ['yyyy-mm-dd', 'd/m/yyyy', 'd/m/yyyy h:mm', 'mmm d,
 
 Formats use Excel's letters. One letter (`d`, `m`, `h`, `s`) takes one or two digits and two letters need both; `mmm` and `mmmm` are English month names, `yy` covers 1930 to 2029, `.000` is a fraction of a second, and `AM/PM` makes the hour a 12-hour one. The whole field has to fit, quoted or not, and the first format that fits wins, so list `d/m/yyyy` or `m/d/yyyy` first to settle `3/4/2026`. Matches become `Date` values in UTC. Text that fits no format, or names no real day (`30/02/2026`), stays text.
 
-### .xls and .ods Files
+### .xls, .xlsb and .ods Files
 
 `SheetReader` tells the format from the file's contents, so `parse` and `readWorkbook` work the same on `.xls`
-(Excel 97-2003) and `.ods` (LibreOffice, Google Sheets, Excel's OpenDocument export) as on `.xlsx`:
+(Excel 97-2003), `.xlsb` (Excel Binary Workbook) and `.ods` (LibreOffice, Google Sheets, Excel's OpenDocument export) as on `.xlsx`:
 values, dates, formula results, merged cells, hidden rows, columns and sheets, frozen panes, defined names
-and document properties. `formatted: true` works on both; `formulas: true` works on `.ods`.
+and document properties. `formatted: true` works on all three; `formulas: true` works on `.ods`.
 
 - `.xls` files are read whole into memory (capped by `maxUncompressedBytes`, 1 GiB by default). Formula text,
   styles, hyperlinks and notes are not read from them, and files older than Excel 97 (BIFF5 and earlier) are
   not supported.
+- `.xlsb` files stream like `.xlsx`, with styles, hyperlinks, notes and images. Formula text, rich text runs and data
+  validations are not read from them.
 - `.ods` files stream like `.xlsx`. Hyperlinks and notes are read too; `formatted` returns the text the file
   stores for each cell.
 - Flat OpenDocument `.fods` files, the single XML file LibreOffice can save instead of a zip, read the same as
@@ -287,7 +289,8 @@ Checked against each project's own documentation, and ExcelJS 4.4.0's published 
 | Images | Yes | No | Yes |
 | `.xls` | Read | Read and write | No |
 | `.ods` | Read and write | Read and write | No |
-| `.xlsb`, `.numbers` and other formats | No | Yes | No |
+| `.xlsb` | Read | Read and write | No |
+| `.numbers` and other formats | No | Yes | No |
 | Charts | Add (Pro) | No (SheetJS Pro) | No |
 | Pivot tables | Add (Pro) | No (SheetJS Pro) | No |
 | Password-protected files | Open and save (Pro) | Old `.xls` obfuscation only (SheetJS Pro opens AES files) | No |

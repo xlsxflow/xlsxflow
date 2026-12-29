@@ -179,6 +179,9 @@ export class SheetEditor {
           return readXmlText(await zipIn.extractStream(name));
         };
         const parts = await resolveWorkbookParts(readText, zipIn.nameOf);
+        if (!/<(?:\w+:)?workbook\b/.test(parts.workbookXml)) {
+          throw new Error('SheetEditor edits .xlsx and .xlsm files only: this one has no XML workbook part (an .xlsb or .ods file?).');
+        }
         // Parts rewritten whole, read back by later steps
         const overlay = new Map<string, string>();
         const read = async (path: string) => overlay.get(path) ?? readText(path);

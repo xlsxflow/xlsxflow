@@ -14,7 +14,7 @@ npm install @xlsxflow/core
 - **Styles.** The Community Edition neither reads nor writes cell styles, and saving a file it read drops the styles that were there. XlsxFlow reads and writes fonts, fills, borders, alignment and number formats, plus conditional formats, validations, tables and images.
 - **Editing.** `SheetEditor` changes the cells you name and copies every other part of the file, charts and pivot tables included.
 
-SheetJS reads and writes many more formats (`.xlsb`, `.numbers`, `.xls` writing and others). If you need those, keep SheetJS for them.
+SheetJS reads and writes many more formats (`.numbers`, HTML tables, `.xls` and `.xlsb` writing and others). If you need those, keep SheetJS for them.
 
 ## What works differently
 
@@ -211,5 +211,15 @@ It also keeps leading zeros (`007` stays text). See [Converting CSV](../README.m
 
 ## Not supported
 
-- **Other formats.** XlsxFlow reads `.xlsx`, `.xls`, `.ods` and flat `.fods`, and writes `.xlsx` and `.ods`. It doesn't read `.xlsb`, `.numbers` or HTML tables, and doesn't write `.xls`.
-- **Random access to any cell.** There is no in-memory workbook. Collect the rows you need into an array or a `Map`; to change cells in a file, use `SheetEditor`.
+- **Other formats.** XlsxFlow reads `.xlsx`, `.xls`, `.xlsb`, `.ods` and flat `.fods`, and writes `.xlsx` and `.ods`. It doesn't read `.numbers` or HTML tables, and doesn't write `.xls` or `.xlsb`.
+- **Random access to any cell.** There is no in-memory workbook. To change cells in a file, use `SheetEditor`. To look cells up by address, as with `sheet['B2'].v`, keep the rows in memory:
+
+  ```js
+  import { XlsxFlow, colIndex } from '@xlsxflow/core';
+
+  const cells = new Map();
+  for await (const row of await XlsxFlow.readFile('report.xlsx')) cells.set(row.rowNumber, row.cells);
+
+  const at = (ref) => cells.get(Number(ref.replace(/\D/g, '')))?.[colIndex(ref)] ?? null;
+  console.log(at('B2'));
+  ```
