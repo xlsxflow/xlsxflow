@@ -34,8 +34,7 @@ await setLicenseKey(process.env.XLSXFLOW_LICENSE);
 const filled = fillTemplate(createBlobReader(template), {
   data: { customer: 'ACME', items }, // a row per item
 });
-return new Response(filled); // a stream
-`.trim();
+return new Response(filled); // a stream`;
 
 const FEATURES: [string, boolean][] = [
   ["Read .xlsx, .xlsm, .xlsb, .xls and .ods", true],
