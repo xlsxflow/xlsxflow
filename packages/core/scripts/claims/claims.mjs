@@ -1,6 +1,7 @@
 // README claims that need only Web APIs. Runs unchanged on Node, Bun, Deno, browsers and Workers:
 // run(lib, fixtures) -> [{ name, ok, error }]. fixtures: the FIXTURES files from test/fixtures, as Uint8Array.
-export const FIXTURES = { xls: 'excel-made.xls', ods: 'excel-made.ods', xlsx: 'excel-made.xlsx', png: 'red-40x20.png', jpg: 'blue-30x60.jpg', gif: '12x7.gif', encrypted: 'encrypted.xlsx' };
+export const FIXTURES = { xls: 'excel-made.xls', ods: 'excel-made.ods', xlsx: 'excel-made.xlsx', png: 'red-40x20.png', jpg: 'blue-30x60.jpg', gif: '12x7.gif', encrypted: 'encrypted.xlsx',
+  xlsb: 'excel-made-dense.xlsb', xlsbTwin: 'excel-made-dense.xlsx' };
 
 export async function run(lib, fx) {
   const { SheetReader, SheetWriter, SheetEditor, OdsWriter, createBlobReader, parseCsv, sheetToJson, streamToCsv,
@@ -258,6 +259,11 @@ export async function run(lib, fx) {
     eq(await collect(parseCsv(stream, { delimiter: ';' })), [['x', 1, false]]);
     eq(await collect(parseCsv('1,TRUE\n', { convert: false })), [['1', 'TRUE']]);
   });
+  await t('parseCsv: { dates } reads the listed formats, first match wins, impossible days stay text', async () => {
+    const csv = '2026-10-08,3/4/2026,"Oct 8, 2026",30/02/2026,8/10/2026 14:05,25-12-2026\n';
+    const dates = ['yyyy-mm-dd', 'd/m/yyyy', 'd/m/yyyy h:mm', 'mmm d, yyyy'];
+    eq(await collect(parseCsv(csv, { dates })), [[new Date('2026-10-08'), new Date('2026-04-03'), new Date('2026-10-08'), '30/02/2026', new Date('2026-10-08T14:05Z'), '25-12-2026']]);
+  });
   await t('CSV to .xlsx in one line', async () => {
     const xlsx = new SheetWriter().addSheet('Data', parseCsv('a,1\nb,2\n')).write();
     eq((await rows(await bytes(xlsx))).map((r) => r.cells), [['a', 1], ['b', 2]]);
@@ -271,6 +277,10 @@ export async function run(lib, fx) {
     eq(strip(b), strip(a), '.xls');
     eq(strip(c), strip(a), '.ods');
   });
+  await t('.xlsb and .xlsx of one Excel workbook read the same cells, styles and formatted text', async () => {
+    const options = { styles: true, formatted: true };
+    eq(await rows(fx.xlsb, options), await rows(fx.xlsbTwin, options));
+  });
   await t('.xls and .ods: readWorkbook gives the same sheets, names and title', async () => {
     const info = async (b) => { const i = await new SheetReader().readWorkbook(reader(b)); return [i.sheets, i.definedNames.map((d) => d.name).sort()]; };
     const [a, b, c] = await Promise.all([info(fx.xlsx), info(fx.xls), info(fx.ods)]);
@@ -282,8 +292,8 @@ export async function run(lib, fx) {
     ok(c.some((r) => r.formatted?.some((x) => x !== undefined)), '.ods formatted empty');
     ok(c.some((r) => r.formulas?.some((x) => x)), '.ods formulas empty');
   });
-  await t('A password-protected file points to decryptWorkbook', async () => {
-    await throwsLike(() => rows(fx.encrypted), /decryptWorkbook/, 'encrypted');
+  await t('A password-protected file is rejected with an error that says so', async () => {
+    await throwsLike(() => rows(fx.encrypted), /password-protected/, 'encrypted');
   });
   await t('OdsWriter: values, dates, formulas with results, merges, widths, freeze, hidden sheets, properties', async () => {
     const ods = await bytes(new OdsWriter({ properties: { title: 'Report' } })

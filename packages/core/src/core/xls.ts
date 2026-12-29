@@ -10,7 +10,7 @@ import type { DefinedName, WorkbookProperties } from './types';
 
 const corrupt = (why: string) => new Error(`Corrupt .xls file: ${why}`);
 
-const ERRORS: Record<number, string> = {
+export const ERRORS: Record<number, string> = {
   0x00: '#NULL!', 0x07: '#DIV/0!', 0x0f: '#VALUE!', 0x17: '#REF!', 0x1d: '#NAME?', 0x24: '#NUM!', 0x2a: '#N/A', 0x2b: '#GETTING_DATA',
 };
 
@@ -44,7 +44,7 @@ function xlString(b: Uint8Array, o: number, lengthBytes: 1 | 2): [string, number
 }
 
 // RK numbers: a 30-bit integer or the top 30 bits of a double, optionally divided by 100
-function rk(value: number): number {
+export function rk(value: number): number {
   let n: number;
   if (value & 2) n = value >> 2;
   else {

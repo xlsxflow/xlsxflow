@@ -65,6 +65,21 @@ export async function streamToCsv(parseResult: ParseResult): Promise<string> {
   return rows.join('\n');
 }
 
+// A whole XML part as text. The regexes that read these parts expect tags without ">" inside attribute
+// values (legal, if rare) and must not find elements in comments, so both are taken out here.
+export async function readXmlText(stream: ReadableStream<Uint8Array>): Promise<string> {
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  const utf16 = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : undefined;
+  let text = new TextDecoder(utf16).decode(bytes);
+  if (utf16) text = text.replace(/^(<\?xml[^>]*?)\sencoding=(?:"[^"]*"|'[^']*')/, '$1'); // written back as UTF-8
+  for (let at = text.indexOf('<!--'); at !== -1; at = text.indexOf('<!--', at)) {
+    const end = text.indexOf('-->', at + 4);
+    if (end === -1) break;
+    text = text.slice(0, at) + text.slice(end + 3);
+  }
+  return text.replace(/=\s*(?:"[^"<>]*>[^"<]*"|'[^'<>]*>[^'<]*')/g, value => value.replace(/>/g, '&gt;'));
+}
+
 export function attr(tag: string, name: string): string | null {
   const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(tag);
   if (!m) return null;
@@ -84,7 +99,7 @@ function resolveTarget(baseDir: string, target: string): string {
 
 export interface Relationship { id: string; type: string; path: string; external: boolean }
 
-function parseRels(relsXml: string, baseDir: string): Relationship[] {
+function parseRels(relsXml: string, baseDir: string, nameOf = (path: string) => path): Relationship[] {
   const rels: Relationship[] = [];
   for (const [tag] of relsXml.matchAll(/<(?:\w+:)?Relationship\b[^>]*>/g)) {
     const id = attr(tag, 'Id');
@@ -92,7 +107,7 @@ function parseRels(relsXml: string, baseDir: string): Relationship[] {
     if (!id || !target) continue;
     // External targets (hyperlink URLs) are kept verbatim, not resolved as package paths
     const external = attr(tag, 'TargetMode') === 'External';
-    rels.push({ id, type: attr(tag, 'Type') ?? '', path: external ? target : resolveTarget(baseDir, target), external });
+    rels.push({ id, type: attr(tag, 'Type') ?? '', path: external ? target : nameOf(resolveTarget(baseDir, target)), external });
   }
   return rels;
 }
@@ -113,11 +128,13 @@ export interface WorkbookParts {
 }
 
 // Locates the workbook and its parts through the package relationships instead of assuming xl/ names.
-export async function resolveWorkbookParts(readText: (path: string) => Promise<string>): Promise<WorkbookParts> {
-  const rootRels = parseRels(await readText('_rels/.rels'), '');
+// Code that rewrites the package passes the ZIP's nameOf: a relationship may spell a part's name in
+// another case than its ZIP entry, and paths are compared with entry names.
+export async function resolveWorkbookParts(readText: (path: string) => Promise<string>, nameOf?: (path: string) => string): Promise<WorkbookParts> {
+  const rootRels = parseRels(await readText('_rels/.rels'), '', nameOf);
   const workbookPath = byType(rootRels, '/officeDocument') ?? 'xl/workbook.xml';
   const workbookXml = await readText(workbookPath);
-  const rels = parseRels(await readText(relsPathOf(workbookPath)), dirOf(workbookPath));
+  const rels = parseRels(await readText(relsPathOf(workbookPath)), dirOf(workbookPath), nameOf);
 
   const sheets = new Map<string, string>();
   const chartsheets = new Set<string>();
@@ -135,8 +152,8 @@ export async function resolveWorkbookParts(readText: (path: string) => Promise<s
 }
 
 // The relationships of any part (its _rels/<name>.rels), targets resolved to ZIP paths unless external
-export async function partRelationships(readText: (path: string) => Promise<string>, partPath: string): Promise<Relationship[]> {
-  return parseRels(await readText(relsPathOf(partPath)), dirOf(partPath));
+export async function partRelationships(readText: (path: string) => Promise<string>, partPath: string, nameOf?: (path: string) => string): Promise<Relationship[]> {
+  return parseRels(await readText(relsPathOf(partPath)), dirOf(partPath), nameOf);
 }
 
 // Relationship id -> target of a worksheet's hyperlinks (from its .rels part)
@@ -336,7 +353,7 @@ export async function recalcOnOpen(
     replace.set(relsPath, (await readText(relsPath)).replace(/<(?:\w+:)?Relationship\b[^>]*?Type="[^"]*\/calcChain"[^>]*\/>/, ''));
     const escaped = calcChain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     replace.set('[Content_Types].xml', (await readText('[Content_Types].xml'))
-      .replace(new RegExp(`<(?:\\w+:)?Override\\b[^>]*?PartName="/${escaped}"[^>]*/>`), ''));
+      .replace(new RegExp(`<(?:\\w+:)?Override\\b[^>]*?PartName="/${escaped}"[^>]*/>`, 'i'), ''));
   }
   return { replace, drop };
 }

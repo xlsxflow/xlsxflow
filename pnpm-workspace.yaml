@@ -8,3 +8,8 @@ overrides:
   # the portal's eslint pulls in versions with known advisories
   brace-expansion@<1.1.21: ^1.1.21
   brace-expansion@>=4 <5.0.12: ^5.0.12
+  # exceljs, on the compare page, asks for versions with known advisories
+  unzipper@<0.12.5: ^0.12.5
+  uuid@<11.1.1: ^11.1.1
+  # typescript-eslint, in the portal's lint
+  minimatch@>=7 <11.0.8: ^11.0.8

@@ -8,7 +8,7 @@ import {
   type ShiftOp, type ShiftMaps,
 } from './sheet-shift';
 import {
-  resolveWorkbookParts, partRelationships, recalcOnOpen, attr, dirOf, relsPathOf, validateSheetName,
+  readXmlText, resolveWorkbookParts, partRelationships, recalcOnOpen, attr, dirOf, relsPathOf, validateSheetName,
   colIndex, colLetter, dateToSerial, MAX_ROWS, MAX_COLUMNS, checkCellText, encodeXString, shiftFormula, escapeXml, unescapeXml, escapeRe, xmlElements, type WorkbookParts } from './utils';
 
 // A new cell value; null clears it. The object form sets a formula (leading "=" optional) or a value,
@@ -176,9 +176,12 @@ export class SheetEditor {
         const readText = async (name: string) => {
           if (!zipIn.has(name)) return '';
           checkSize(name, options?.maxUncompressedBytes ?? 1024 ** 3);
-          return this.readStreamToString(await zipIn.extractStream(name));
+          return readXmlText(await zipIn.extractStream(name));
         };
-        const parts = await resolveWorkbookParts(readText);
+        const parts = await resolveWorkbookParts(readText, zipIn.nameOf);
+        if (!/<(?:\w+:)?workbook\b/.test(parts.workbookXml)) {
+          throw new Error('SheetEditor edits .xlsx and .xlsm files only: this one has no XML workbook part (an .xlsb or .ods file?).');
+        }
         // Parts rewritten whole, read back by later steps
         const overlay = new Map<string, string>();
         const read = async (path: string) => overlay.get(path) ?? readText(path);
@@ -225,7 +228,7 @@ export class SheetEditor {
             if (this.deletions.has(sheetName)) continue;
             shiftByPath.set(path, sheetName);
             const map = rowMaps.get(sheetName.toLowerCase());
-            for (const rel of await partRelationships(read, path)) {
+            for (const rel of await partRelationships(read, path, zipIn.nameOf)) {
               if (rel.external) continue;
               const type = rel.type.slice(rel.type.lastIndexOf('/'));
               if (type === '/table') {
@@ -254,14 +257,14 @@ export class SheetEditor {
           }
           // Charts on any sheet can plot the moved rows, and so can pivot tables
           for (const path of parts.sheets.values()) {
-            for (const rel of await partRelationships(read, path)) {
+            for (const rel of await partRelationships(read, path, zipIn.nameOf)) {
               if (rel.external || !rel.type.endsWith('/drawing')) continue;
-              for (const chart of await partRelationships(read, rel.path)) {
+              for (const chart of await partRelationships(read, rel.path, zipIn.nameOf)) {
                 if (!chart.external && chart.type.endsWith('/chart')) await update(chart.path, xml => mapChart(xml, rowMaps));
               }
             }
           }
-          for (const rel of await partRelationships(read, parts.workbookPath)) {
+          for (const rel of await partRelationships(read, parts.workbookPath, zipIn.nameOf)) {
             if (!rel.external && rel.type.endsWith('/pivotCacheDefinition')) await update(rel.path, xml => mapPivotCache(xml, rowMaps));
           }
         }
@@ -270,7 +273,7 @@ export class SheetEditor {
         if (editsByPath.size || added.size || appendByPath.size || this.deletions.size || rowMaps.size) {
           const { replace, drop } = await recalcOnOpen(read, parts, await read(parts.workbookPath));
           for (const [path, xml] of replace) overlay.set(path, xml);
-          for (const path of drop) written.add(path);
+          for (const path of drop) written.add(zipIn.nameOf(path));
         }
 
         // Styles gain the formats of restyled cells as the sheets stream, so they are written last
@@ -489,24 +492,13 @@ export class SheetEditor {
       },
     });
   }
-
-  private async readStreamToString(stream: ReadableStream<Uint8Array>): Promise<string> {
-    const reader = stream.pipeThrough(new TextDecoderStream() as any as TransformStream<Uint8Array, string>).getReader();
-    let result = '';
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      result += value;
-    }
-    return result;
-  }
 }
 
 const sheetTags = (wb: string) => [...wb.matchAll(/<(?:\w+:)?sheet\b[^>]*>/g)].map(m => m[0]);
 const relTag = (rels: string, id: string) =>
   new RegExp(`<(?:\\w+:)?Relationship\\b[^>]*?\\sId="${escapeRe(id)}"[^>]*/>`).exec(rels)?.[0];
 const overrideTag = (types: string, path: string) =>
-  new RegExp(`<(?:\\w+:)?Override\\b[^>]*?PartName="/${escapeRe(path)}"[^>]*/>`).exec(types)?.[0];
+  new RegExp(`<(?:\\w+:)?Override\\b[^>]*?PartName="/${escapeRe(path)}"[^>]*/>`, 'i').exec(types)?.[0];
 
 async function removeSheet(name: string, parts: WorkbookParts, read: (path: string) => Promise<string>,
   overlay: Map<string, string>, dropped: Set<string>) {
@@ -541,7 +533,7 @@ async function removeSheet(name: string, parts: WorkbookParts, read: (path: stri
   }));
   overlay.set(parts.workbookPath, wb);
 
-  const path = (await partRelationships(read, parts.workbookPath)).find(r => r.id === rId)?.path;
+  const path = parts.sheets.get(name);
   const relsPath = relsPathOf(parts.workbookPath);
   const rels = await read(relsPath);
   overlay.set(relsPath, rels.replace(relTag(rels, rId ?? '') ?? '', ''));

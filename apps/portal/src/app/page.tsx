@@ -23,7 +23,7 @@ const xlsx = writer.write(); // ReadableStream<Uint8Array>
 return new Response(xlsx);`;
 
 const FEATURES: [string, boolean][] = [
-  ["Read .xlsx, .xlsm, .xls and .ods", true],
+  ["Read .xlsx, .xlsm, .xlsb, .xls and .ods", true],
   ["Write and edit .xlsx, write .ods", true],
   ["Styles, formulas, images, tables, notes and conditional formats", true],
   ["Fill Excel templates with data, with rows that repeat for lists", false],
@@ -39,9 +39,10 @@ const COMPARE: [string, string, string, string][] = [
   ["Images", "Yes", "No", "Yes"],
   [".xls", "Read", "Read and write", "No"],
   [".ods", "Read and write", "Read and write", "No"],
-  [".xlsb, .numbers and other formats", "No", "Yes", "No"],
+  [".xlsb", "Read", "Read and write", "No"],
+  [".numbers and other formats", "No", "Yes", "No"],
   ["Charts", "Add (Pro)", "No (SheetJS Pro)", "No"],
-  ["Pivot tables", "Add (Pro)", "No (SheetJS Pro)", "Partial, undocumented"],
+  ["Pivot tables", "Add (Pro)", "No (SheetJS Pro)", "No"],
   ["Password-protected files", "Open and save (Pro)", "Old .xls obfuscation only (SheetJS Pro opens AES files)", "No"],
   ["Licence", "MIT, Pro is paid", "Apache 2.0", "MIT"],
 ];
@@ -70,7 +71,7 @@ const SAMPLES = [
 const TOOLS: [string, string, string][] = [
   ["/compare", "Compare on your own file", "Read one of your spreadsheets with XlsxFlow, ExcelJS and SheetJS and see the time, memory and what each found."],
   ["/csv-to-xlsx", "CSV to Excel", "Turn a .csv file into an .xlsx workbook, with numbers as numbers and leading zeros kept."],
-  ["/xlsx-to-csv", "Excel to CSV", "Save a sheet from an .xlsx, .xls or .ods file as CSV, with each cell as Excel shows it."],
+  ["/xlsx-to-csv", "Excel to CSV", "Save a sheet from an .xlsx, .xls, .xlsb or .ods file as CSV, with each cell as Excel shows it."],
 ];
 
 const link = "underline decoration-grid underline-offset-4 hover:decoration-accent";
@@ -129,7 +130,7 @@ export default async function Home() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5 md:flex-col md:items-start md:gap-3">
               <CopyCommand command="npm install @xlsxflow/core" />
               <p className="text-sm text-muted">
-                Also reads .xls and .ods, and writes .ods. Free under the MIT licence.
+                Also reads .xls, .xlsb and .ods, and writes .ods. Free under the MIT licence.
               </p>
             </div>
           </div>

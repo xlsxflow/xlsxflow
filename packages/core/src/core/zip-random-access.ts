@@ -11,10 +11,17 @@ export interface ZipRecord {
   localHeaderOffset: number;
 }
 
+function partNameKey(name: string): string {
+  let key = name.replace(/\\/g, '/').replace(/^\/+/, '');
+  if (key.includes('%')) try { key = decodeURIComponent(key); } catch { /* a plain % */ }
+  return key.toLowerCase();
+}
+
 export class ZipRandomAccessParser {
   private records = new Map<string, ZipRecord>();
-  // Part names are case-insensitive in OPC: a rels target "Sheet1.xml" finds "sheet1.xml"
-  private lowerCase = new Map<string, ZipRecord>();
+  // Part names are case-insensitive in OPC: a rels target "Sheet1.xml" finds "sheet1.xml". Some
+  // generators also write "xl\\workbook.xml", "/xl/workbook.xml" or percent-encode only one of the two.
+  private byPartName = new Map<string, ZipRecord>();
 
   constructor(private reader: RandomAccessReader) {}
 
@@ -49,11 +56,19 @@ export class ZipRandomAccessParser {
       throw new Error("End of Central Directory (EOCD) not found. This may not be a valid ZIP file.");
     }
 
-    const totalRecords = dataView.getUint16(eocdOffset + 10, true);
-    const cdOffset = dataView.getUint32(eocdOffset + 16, true);
-    const cdSize = dataView.getUint32(eocdOffset + 12, true);
+    let totalRecords = dataView.getUint16(eocdOffset + 10, true);
+    let cdOffset = dataView.getUint32(eocdOffset + 16, true);
+    let cdSize = dataView.getUint32(eocdOffset + 12, true);
     if (totalRecords === 0xffff || cdOffset === 0xffffffff || cdSize === 0xffffffff) {
-      throw new Error("ZIP64 archives are not supported.");
+      // ZIP64: a locator right before this record points at one with 64-bit fields
+      const at = eocdOffset - 20;
+      const recordAt = at >= 0 && dataView.getUint32(at, true) === 0x07064b50 ? Number(dataView.getBigUint64(at + 8, true)) : size;
+      const record = recordAt + 56 <= size ? await this.reader.read(recordAt, 56) : undefined;
+      const view = record && new DataView(record.buffer, record.byteOffset, record.byteLength);
+      if (view?.getUint32(0, true) !== 0x06064b50) throw new Error('Corrupt ZIP: its ZIP64 end record is missing.');
+      totalRecords = Number(view.getBigUint64(32, true));
+      cdSize = Number(view.getBigUint64(40, true));
+      cdOffset = Number(view.getBigUint64(48, true));
     }
 
     if (cdOffset + cdSize > searchStart + eocdOffset || cdSize < 46 * totalRecords) {
@@ -74,12 +89,12 @@ export class ZipRandomAccessParser {
 
       const compressionMethod = cdView.getUint16(offset + 10, true);
       const crc = cdView.getUint32(offset + 16, true);
-      const compressedSize = cdView.getUint32(offset + 20, true);
-      const uncompressedSize = cdView.getUint32(offset + 24, true);
+      let compressedSize = cdView.getUint32(offset + 20, true);
+      let uncompressedSize = cdView.getUint32(offset + 24, true);
       const filenameLength = cdView.getUint16(offset + 28, true);
       const extraFieldLength = cdView.getUint16(offset + 30, true);
       const fileCommentLength = cdView.getUint16(offset + 32, true);
-      const localHeaderOffset = cdView.getUint32(offset + 42, true);
+      let localHeaderOffset = cdView.getUint32(offset + 42, true);
 
       if (offset + 46 + filenameLength > cdBuffer.length) {
         throw new Error(`Corrupt ZIP: central directory record ${i} runs past the directory`);
@@ -91,9 +106,27 @@ export class ZipRandomAccessParser {
         throw new Error(`Security Exception: Path traversal detected in ZIP filename: ${filename}`);
       }
 
+      if (compressedSize === 0xffffffff || uncompressedSize === 0xffffffff || localHeaderOffset === 0xffffffff) {
+        // The ZIP64 extra field holds, in this order, only the values that did not fit
+        const end = Math.min(offset + 46 + filenameLength + extraFieldLength, cdBuffer.length);
+        let at = offset + 46 + filenameLength;
+        while (at + 4 <= end && cdView.getUint16(at, true) !== 1) at += 4 + cdView.getUint16(at + 2, true);
+        const fieldEnd = at + 4 <= end ? Math.min(end, at + 4 + cdView.getUint16(at + 2, true)) : 0;
+        at += 4;
+        const next = () => {
+          if (at + 8 > fieldEnd) throw new Error(`Corrupt ZIP: the ZIP64 sizes of ${filename} are missing`);
+          at += 8;
+          return Number(cdView.getBigUint64(at - 8, true));
+        };
+        if (uncompressedSize === 0xffffffff) uncompressedSize = next();
+        if (compressedSize === 0xffffffff) compressedSize = next();
+        if (localHeaderOffset === 0xffffffff) localHeaderOffset = next();
+      }
+
       const record = { filename, compressionMethod, crc, compressedSize, uncompressedSize, localHeaderOffset };
       this.records.set(filename, record);
-      if (!this.lowerCase.has(filename.toLowerCase())) this.lowerCase.set(filename.toLowerCase(), record);
+      const key = partNameKey(filename);
+      if (!this.byPartName.has(key)) this.byPartName.set(key, record);
 
       offset += 46 + filenameLength + extraFieldLength + fileCommentLength;
     }
@@ -109,7 +142,14 @@ export class ZipRandomAccessParser {
   }
 
   has(filename: string): boolean {
-    return this.records.has(filename) || this.lowerCase.has(filename.toLowerCase());
+    return this.find(filename) !== undefined;
+  }
+
+  // The entry name a part is stored under, which may differ in case; the given name when there is none
+  nameOf = (filename: string): string => this.find(filename)?.filename ?? filename;
+
+  private find(filename: string): ZipRecord | undefined {
+    return this.records.get(filename) ?? this.byPartName.get(partNameKey(filename));
   }
 
   getFiles(): string[] {
@@ -117,7 +157,7 @@ export class ZipRandomAccessParser {
   }
 
   getRecord(filename: string): ZipRecord {
-    const record = this.records.get(filename) ?? this.lowerCase.get(filename.toLowerCase());
+    const record = this.find(filename);
     if (!record) throw new Error(`File ${filename} not found in ZIP.`);
     return record;
   }
@@ -125,10 +165,6 @@ export class ZipRandomAccessParser {
   // Raw (still compressed) bytes of an entry, for pass-through copying.
   async extractRawStream(filename: string): Promise<ReadableStream<Uint8Array>> {
     const record = this.getRecord(filename);
-    if (record.compressedSize === 0xffffffff || record.localHeaderOffset === 0xffffffff) {
-      throw new Error(`ZIP64 entry not supported: ${filename}`);
-    }
-
     // The local header has a variable length filename and extra field.
     if (record.localHeaderOffset + 30 > this.reader.size) {
       throw new Error(`Corrupt ZIP: entry ${filename} points past the end of the file`);

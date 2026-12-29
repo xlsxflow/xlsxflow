@@ -10,7 +10,7 @@ interface ShownRow { n: number; cells: Cell[]; text: (string | undefined)[]; for
 const SHOWN = 200; // rows kept for the grid; the rest are only counted
 const MIN_COLS = 8;
 const MIN_ROWS = 14;
-const ACCEPT = /\.(xls[xm]?|ods)$/i;
+const ACCEPT = /\.(xls[xmb]?|ods)$/i;
 
 // 0 -> A, 25 -> Z, 26 -> AA
 const columnName = (i: number): string => (i >= 26 ? columnName(Math.floor(i / 26) - 1) : "") + String.fromCharCode(65 + (i % 26));
@@ -107,7 +107,7 @@ export default function SheetDemo() {
     if (!ACCEPT.test(f.name)) {
       run.current++;
       setFile(f); setRows([]); setCount(0); setMs(null); setSheets([]); setReading(false);
-      setError("This reader opens .xlsx, .xlsm, .xls and .ods files.");
+      setError("This reader opens .xlsx, .xlsm, .xlsb, .xls and .ods files.");
       return;
     }
     setIsSample(false);
@@ -159,7 +159,7 @@ export default function SheetDemo() {
             <button onClick={download} className="px-3 py-1 border border-grid hover:border-ink rounded-sm">Download it</button>
           )}
           <button onClick={() => input.current?.click()} className="px-3 py-1 rounded-sm bg-accent text-accent-ink font-medium hover:opacity-90">Open your file</button>
-          <input ref={input} type="file" accept=".xlsx,.xlsm,.xls,.ods" className="sr-only" tabIndex={-1} onChange={e => { open(e.target.files?.[0]); e.target.value = ""; }} />
+          <input ref={input} type="file" accept=".xlsx,.xlsm,.xlsb,.xls,.ods" className="sr-only" tabIndex={-1} onChange={e => { open(e.target.files?.[0]); e.target.value = ""; }} />
         </div>
       </div>
 

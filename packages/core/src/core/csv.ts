@@ -1,8 +1,12 @@
 import { CellValue } from './types';
+import { dateFormatParser } from './csv-dates';
 
 export interface CsvOptions {
   delimiter?: string;  // default ","
   convert?: boolean;   // default true: unquoted numbers and TRUE/FALSE become numbers and booleans. Empty unquoted fields are null either way
+  // Formats that become Dates (UTC), in Excel's notation: ['yyyy-mm-dd', 'd/m/yyyy']. Quoted fields count too.
+  // The first format that fits wins; anything else stays as it is.
+  dates?: string[];
 }
 
 // Numbers as Excel would read them; "007" and "1e5x" stay text
@@ -27,6 +31,14 @@ export async function* parseCsv(
     throw new Error(`Invalid CSV delimiter ${JSON.stringify(delimiter)}.`);
   }
   const convert = options.convert !== false;
+  const dateParsers = (options.dates ?? []).map(dateFormatParser);
+  const toDate = (text: string) => {
+    for (const parse of dateParsers) {
+      const date = parse(text);
+      if (date) return date;
+    }
+    return undefined;
+  };
 
   let row: CellValue[] = [];
   let field = '';
@@ -38,7 +50,7 @@ export async function* parseCsv(
 
   const endField = () => {
     // An empty unquoted field is null in both modes; a quoted "" stays an empty string
-    row.push(quoted ? field : !convert ? (field === '' ? null : field) : convertField(field));
+    row.push((dateParsers.length && toDate(field)) || (quoted ? field : !convert ? (field === '' ? null : field) : convertField(field)));
     field = '';
     quoted = false;
   };

@@ -8,7 +8,7 @@ type Run = Result | { skipped: string } | "running" | "waiting";
 
 const LIBS: [Lib, string][] = [["xlsxflow", "XlsxFlow"], ["exceljs", "ExcelJS 4.4.0"], ["sheetjs", "SheetJS 0.20.3"]];
 const BIG = 50 * 1024 * 1024; // above this, the in-memory libraries can crash the tab
-const ACCEPT = /\.(xlsx|xlsm|xls|ods)$/i;
+const ACCEPT = /\.(xls[xmb]?|ods)$/i;
 
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
 
@@ -64,7 +64,7 @@ export default function CompareTool() {
     const next: Record<Lib, Run> = { xlsxflow: "waiting", exceljs: "waiting", sheetjs: "waiting" };
     setRuns({ ...next });
     for (const [lib] of LIBS) {
-      if (lib === "exceljs" && !/\.xls[xm]$/i.test(f.name)) next[lib] = { skipped: "Doesn't read .xls or .ods files." };
+      if (lib === "exceljs" && !/\.xls[xm]$/i.test(f.name)) next[lib] = { skipped: "Doesn't read .xls, .xlsb or .ods files." };
       else if (lib !== "xlsxflow" && f.size > BIG && !runAll) next[lib] = { skipped: "Not run: reading a file this size whole can crash the tab. Tick the box above to try." };
       else {
         setRuns({ ...next, [lib]: "running" });
@@ -79,7 +79,7 @@ export default function CompareTool() {
 
   const open = (f: File | undefined) => {
     if (!f || busy) return;
-    if (!ACCEPT.test(f.name)) { setError("Choose an .xlsx, .xlsm, .xls or .ods file."); return; }
+    if (!ACCEPT.test(f.name)) { setError("Choose an .xlsx, .xlsm, .xlsb, .xls or .ods file."); return; }
     start(f, all);
   };
 
@@ -102,7 +102,7 @@ export default function CompareTool() {
           <button disabled={busy} onClick={() => makeSample().then(f => start(f, all))} className="px-4 py-2 rounded-sm border border-grid hover:border-ink disabled:opacity-50">
             Use a 100,000-row sample
           </button>
-          <input ref={input} type="file" accept=".xlsx,.xlsm,.xls,.ods" className="sr-only" tabIndex={-1} onChange={e => { open(e.target.files?.[0]); e.target.value = ""; }} />
+          <input ref={input} type="file" accept=".xlsx,.xlsm,.xlsb,.xls,.ods" className="sr-only" tabIndex={-1} onChange={e => { open(e.target.files?.[0]); e.target.value = ""; }} />
           <span className="text-sm text-muted min-w-0 truncate">{file ? `${file.name}, ${mb(file.size)}` : "or drop a file here"}</span>
         </div>
         {file && file.size > BIG && (
