@@ -10,12 +10,13 @@
   "author": "",
   "license": "ISC",
   "type": "commonjs",
+  "overrides": {
+    "unzipper": "^0.12.5",
+    "uuid": "^11.1.1"
+  },
   "dependencies": {
-    "excel-export": "^0.5.1",
     "excel4node": "^1.8.2",
     "exceljs": "^4.4.0",
-    "js-export-excel": "^1.1.4",
-    "json2xls": "^0.1.2",
     "msexcel-builder": "^0.0.2",
     "write-excel-file": "^4.1.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
