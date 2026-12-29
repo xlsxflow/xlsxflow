@@ -8,6 +8,7 @@ import { readSheetImages } from './image';
 import { BUILTIN_NUM_FMTS, DISPLAY_NUM_FMTS, isBuiltinDateFormat } from './number-format';
 import { CfbReader, isCfb } from './cfb';
 import { XlsWorkbook } from './xls';
+import { isBinaryPart, createBinaryParser, readBinaryText } from './xlsb';
 import { ODS_MIMETYPE, parseOds, readOdsWorkbook } from './ods';
 import type { CellStyle, CellFont, CellFill, GradientFill, CellBorder, BorderSide, CellAlignment, RichTextRun, DefinedName, WorkbookProperties } from './types';
 export { SheetWriter } from './writer';
@@ -29,6 +30,10 @@ export interface ParseOptions {
 }
 
 const DEFAULT_MAX_PART_BYTES = 1 << 30;
+
+// An .xlsb is laid out like an .xlsx, with binary records in place of its main XML parts
+const partParser = (path: string) => isBinaryPart(path) ? createBinaryParser() : createXmlBatchParser();
+const readPartText = (path: string, stream: ReadableStream<Uint8Array>) => isBinaryPart(path) ? readBinaryText(stream) : readXmlText(stream);
 
 // OpenDocument files name their type in a `mimetype` entry
 const isOds = async (zip: ZipRandomAccessParser, readText: (name: string) => Promise<string>) =>
@@ -119,7 +124,7 @@ export class SheetReader {
     await zip.parseCentralDirectory();
     const max = options?.maxUncompressedBytes ?? DEFAULT_MAX_PART_BYTES;
     const readText = async (name: string) => zip.has(name)
-      ? readXmlText(max !== Infinity ? (await zip.extractStream(name)).pipeThrough(createByteLimitStream(max)) : await zip.extractStream(name))
+      ? readPartText(name, max !== Infinity ? (await zip.extractStream(name)).pipeThrough(createByteLimitStream(max)) : await zip.extractStream(name))
       : '';
     if (await isOds(zip, readText)) {
       const content = async () => { const st = await zip.extractStream('content.xml'); return max !== Infinity ? st.pipeThrough(createByteLimitStream(max)) : st; };
@@ -176,7 +181,7 @@ export class SheetReader {
     const limit = (st: ReadableStream<Uint8Array>, max = options?.maxUncompressedBytes ?? DEFAULT_MAX_PART_BYTES) =>
       max !== Infinity ? st.pipeThrough(createByteLimitStream(max)) : st;
     const readText = async (name: string) =>
-      zip.has(name) ? readXmlText(limit(await zip.extractStream(name))) : '';
+      zip.has(name) ? readPartText(name, limit(await zip.extractStream(name))) : '';
     if (await isOds(zip, readText)) {
       const content = async () => limit(await zip.extractStream('content.xml'), options?.maxUncompressedBytes ?? Infinity);
       return parseOds(content, readText, { sheetName: options?.sheetName, formulas: options?.formulas, formatted: options?.formatted, maxPaddingCells: options?.maxUncompressedBytes });
@@ -203,7 +208,7 @@ export class SheetReader {
     let color = colorResolver(theme);
     let formats: (string | undefined)[] = [];
     if (zip.has(stylesPath)) {
-      const xmlStream = limit(await zip.extractStream(stylesPath)).pipeThrough(createXmlBatchParser());
+      const xmlStream = limit(await zip.extractStream(stylesPath)).pipeThrough(partParser(stylesPath));
       ({ cellStyles, color, formats } = await this.parseStyles(xmlStream, styles, theme));
     }
 
@@ -211,7 +216,7 @@ export class SheetReader {
     const sstPath = parts.sharedStrings ?? 'xl/sharedStrings.xml';
     const sharedRichText = options?.richText ? new Map<number, RichTextRun[]>() : undefined;
     if (zip.has(sstPath)) {
-      const xmlStream = limit(await zip.extractStream(sstPath)).pipeThrough(createXmlBatchParser());
+      const xmlStream = limit(await zip.extractStream(sstPath)).pipeThrough(partParser(sstPath));
       await SheetReader.parseSharedStrings(xmlStream, sharedStrings, sharedRichText && { map: sharedRichText, color });
     }
 
@@ -221,8 +226,9 @@ export class SheetReader {
     }
     // Rows are yielded as they stream, so an unlimited worksheet costs time, not memory
     const xmlStream = limit(await zip.extractStream(worksheetZipPath), options?.maxUncompressedBytes ?? Infinity)
-      .pipeThrough(createXmlBatchParser());
+      .pipeThrough(partParser(worksheetZipPath));
     return parseWorksheet(xmlStream, sharedStrings, styles, is1904, {
+      binary: isBinaryPart(worksheetZipPath),
       formulas: options?.formulas,
       errors: options?.errors,
       cellStyles: options?.styles ? cellStyles : undefined,

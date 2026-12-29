@@ -133,6 +133,7 @@ export interface RowData {
 }
 
 export interface WorksheetOptions {
+  binary?: boolean;     // from an .xlsb part: validations are not read, so they are reported as unknown
   formulas?: boolean;
   errors?: boolean;
   cellStyles?: (CellStyle | undefined)[]; // by style index; set to report styles
@@ -459,7 +460,7 @@ export function parseWorksheet(
       if (inRow || inCell || openedWorksheet && !closedWorksheet) throw new Error('Worksheet XML is cut off: the sheet ends before its closing tags.');
       const hiddenCols: number[] = [];
       hiddenColMarks.forEach((hidden, c) => { if (hidden) hiddenCols.push(c); });
-      resolveMeta({ mergedCells, hiddenRows, hiddenCols, columnWidths, dataValidations, freezePanes, hyperlinks });
+      resolveMeta({ mergedCells, hiddenRows, hiddenCols, columnWidths, dataValidations: options.binary ? undefined : dataValidations, freezePanes, hyperlinks });
     } catch (e) {
       rejectMeta(e);
       throw e;

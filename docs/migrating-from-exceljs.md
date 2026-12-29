@@ -319,5 +319,5 @@ Edited cells keep their style. Inserting or deleting rows and columns moves form
 
 ## Not supported
 
-- **Reading or changing any cell at any time.** There is no in-memory workbook. To look cells up, collect the rows you need into an array or a `Map`; to change cells, use `SheetEditor`.
+- **Reading or changing any cell at any time.** There is no in-memory workbook. To look cells up, collect the rows you need into an array or a `Map` ([example](migrating-from-sheetjs.md#not-supported)); to change cells, use `SheetEditor`.
 - **Charts and pivot tables** are created by [`@xlsxflow/pro`](../README.md#free-and-pro); XlsxFlow keeps existing ones when it edits a file.
