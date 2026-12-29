@@ -13,6 +13,7 @@
 - Workbooks whose parts are named with backslashes, a leading slash or percent-encoding are read.
 - A sheet name written with a bare `>` is found, commented-out sheets are not listed, and workbook parts in UTF-16 are read.
 - A number too large to be a date, in a cell with a date format, stays a number. It stopped the whole sheet from being read.
+- Formatted text (`{ formatted: true }`), checked against 4,700 cells in desktop Excel: a number past the year 9999 in a date format stopped the sheet from being read; formats without a digit before the point (`.00`) dropped the whole part; numbers that round to zero showed `-0`; `000.0E+0` and negative `[h]`, `[mm]` and `[ss]` were wrong; fractions now pick the one Excel picks (0.7 as `# ?/?` is `2/3`).
 - A row number no sheet can have is an error. `streamToCsv` tried to write every blank line before it.
 
 ## 1.2.1

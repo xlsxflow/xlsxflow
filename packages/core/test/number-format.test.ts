@@ -111,7 +111,7 @@ const cases: Record<string, Case[]> = {
     [0.75, '# ?/?', ' 3/4'],
     [5, '# ?/?', '5    '],
     [3.14159, '# ?/?', '3 1/7'],
-    [3.14159, '# ??/??', '3 14/99'],
+    [3.14159, '# ??/??', '3  1/7 '],
     [2.25, '# ??/??', '2  1/4 '],
     [1.5, '?/?', '3/2'],
     [1.3, '# ?/8', '1 2/8'],
@@ -200,5 +200,27 @@ describe('formatValue', () => {
     expect(formatValue(43538, 'yyyy-mm-dd dddd', true)).toBe('2023-03-15 Wednesday');
     expect(formatValue(new Date(Date.UTC(2023, 2, 15, 6)), 'yyyy-mm-dd h:mm', true)).toBe('2023-03-15 6:00');
     expect(formatValue(new Date(Date.UTC(2023, 2, 15)), 'General', true)).toBe('43538');
+  });
+});
+
+// What desktop Excel shows for the same value and format (read from the cells' Text)
+describe('formatValue matches Excel on edge cases', () => {
+  it.each<[number, string, string]>([
+    [1234.567, '.00', '1234.57'], [-1, '.00', '-1.00'], [0.5, '.00', '.50'], [1, '.##', '1.'],
+    [-0.4, '0', '0'], [-0.6, '0', '-1'], [-0.001, '"$"#,##0.00', '$0.00'], [-0.4, '#,###', ''], [-1, '0.0,"K"', '0.0K'], [-0.4, '(000) 000-0000', '(000) 000-0000'],
+    [1, '000.00E+00', '001.00E+00'], [1234.567, '000.00E+00', '001.23E+03'], [0, '##0.0E+0', '000.0E+0'], [0, '#E+0', '0E+0'],
+    [0.7, '# ?/?', ' 2/3'], [0.06, '# ?/?', '0    '], [0.17, '# ??/??', '  8/47'], [3.14159265, '??/??', '22/7 '], [0.0051, '# ????/????', '   13/2549'], [-0.01, '??/??', ' 0/1 '],
+    [-1, '[mm]', '-1440'], [-0.5, '[ss]', '-43200'], [-0.3, '[h]', '-7'], [12345678.9, '[mm]', '17777777616'],
+  ])('%d as %s', (value, code, text) => expect(formatValue(value, code)).toBe(text));
+
+  it('gives the number where Excel shows ####', () => {
+    for (const code of ['d-mmm-yy', 'yyyy-mm-dd', 'h:mm:ss']) {
+      expect(formatValue(2958466, code)).toBe('2958466');
+      expect(formatValue(1e20, code)).toBe('1E+20');
+      expect(formatValue(-1.5, code)).toBe('-1.5');
+    }
+    expect(formatValue(2958465, 'yyyy-mm-dd')).toBe('9999-12-31');
+    expect(formatValue(2957003, 'yyyy-mm-dd', true)).toBe('9999-12-31');
+    expect(formatValue(2957004, 'yyyy-mm-dd', true)).toBe('2957004');
   });
 });
