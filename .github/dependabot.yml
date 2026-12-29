@@ -4,13 +4,20 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      # init, analyze and upload-sarif must run the same version
+      codeql:
+        patterns: ['github/codeql-action/*']
+  # the pnpm workspace (core and the portal): pnpm-lock.yaml is in the root, so updates start there
   - package-ecosystem: npm
-    directory: /packages/core
+    directory: /
     schedule:
       interval: weekly
     groups:
       dev-dependencies:
         dependency-type: development
+      portal-dependencies:
+        dependency-type: production
     ignore:
       # majors (vitest, TypeScript, @types/node kept at the oldest supported Node) are upgraded by hand
       - dependency-name: '*'
