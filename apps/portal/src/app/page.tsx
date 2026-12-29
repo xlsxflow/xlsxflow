@@ -49,9 +49,9 @@ const COMPARE: [string, string, string, string][] = [
 
 // From the benchmarks in the root README
 const BENCH: [string, string, string, string, string][] = [
-  ["XlsxFlow", "2.9 s", "+2 MB", "2.3 s", "96 MB"],
-  ["ExcelJS 4.4, streaming", "3.4 s", "+9 MB", "2.7 s", "263 MB"],
-  ["SheetJS 0.20.3, compressed", "4.4 s", "+140 MB", "6.1 s", "549 MB"],
+  ["XlsxFlow", "1.1 s", "+2 MB", "2.5 s", "99 MB"],
+  ["ExcelJS 4.4, streaming", "1.8 s", "+9 MB", "3.4 s", "260 MB"],
+  ["SheetJS 0.20.3, compressed", "3.8 s", "+140 MB", "6.4 s", "549 MB"],
 ];
 
 const Check = ({ label }: { label: string }) => (
@@ -215,7 +215,7 @@ export default async function Home() {
                   <tr className="text-left text-sm text-muted">
                     <th className="py-2 pr-4 font-medium"><span className="sr-only">Library</span></th>
                     <th className="py-2 px-3 font-medium text-right">Write 1M cells</th>
-                    <th className="py-2 px-3 font-medium text-right">Heap growth</th>
+                    <th className="py-2 px-3 font-medium text-right">Heap after write</th>
                     <th className="py-2 px-3 font-medium text-right">Read 1M cells</th>
                     <th className="py-2 pl-3 font-medium text-right">Peak memory</th>
                   </tr>

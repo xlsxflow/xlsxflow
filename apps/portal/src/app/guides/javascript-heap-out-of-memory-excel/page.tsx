@@ -59,7 +59,7 @@ export default function HeapGuide() {
           The usual cause is that the whole workbook is held in memory at once. A spreadsheet library keeps an object
           for every cell, which takes many times the file&apos;s size: in our{" "}
           <a href={`${REPO}#benchmarks`} className={link}>read benchmark</a>, a 6.4 MB file took 549 MB of memory with
-          SheetJS and 667 MB with ExcelJS&apos;s normal reader. A file ten times bigger needs more than Node&apos;s default heap.
+          SheetJS and 722 MB with ExcelJS&apos;s normal reader. A file ten times bigger needs more than Node&apos;s default heap.
         </p>
 
         <h2 className="text-2xl font-semibold mt-6">1. Check where the rows come from</h2>

@@ -32,7 +32,7 @@ Rows are read and written one at a time instead of loading the whole workbook, s
 ## Features
 
 - **No dependencies**: TypeScript on Web APIs (`ReadableStream`, `CompressionStream`, `Blob`).
-- **Streaming**: rows are read and written one at a time, so memory stays flat as files grow (10M cells written with about 2 MB of extra heap; see [Benchmarks](#benchmarks)).
+- **Streaming**: rows are read and written one at a time, so memory stays flat as files grow (10M cells are written and read back in CI with Node's heap capped at 32 MB; see [Benchmarks](#benchmarks)).
 - **Runs anywhere with Web APIs**: tested on Node 20.12 and later, Bun, Deno, Chrome, Firefox, Safari (WebKit) and Cloudflare Workers (without `nodejs_compat`). Browsers need `CompressionStream` with `deflate-raw`: Chrome 103+, Firefox 113+, Safari 16.4+; older ones get an error saying so.
 - **Read, write and edit**: stream rows out of a file, generate one on the fly, or change cells, rows, columns and sheets of an existing file while keeping everything else in it.
 - **Styles and formulas**: fonts, fills, borders, alignment, number formats, conditional formats, validations, tables, notes, hyperlinks, autofilters, images, protection and page setup. Formulas and styles read back too.
@@ -318,42 +318,42 @@ The project holds the [OpenSSF Best Practices](https://www.bestpractices.dev/pro
 
 ## Benchmarks
 
-Write benchmark: 10 numeric columns, at 100,000 rows (1M cells) and 1,000,000 rows (10M cells). Each library ran in its own process on Node v25.8.2 with a 4 GB heap limit, and "Heap" is the growth in heap usage. XlsxFlow and ExcelJS times are medians of five alternating runs (XlsxFlow 1.1.6 was faster in all five at both sizes); the other libraries' times are from one run. The laptop had other apps open and single runs varied by up to 2×, so treat differences under about 20% as a tie. Reproduce with `npx tsx scripts/benchmark-competitors.ts` (inside `packages/core`, after `pnpm build`). `BENCH_ROWS=1000000` runs 10M cells, `BENCH_LIBS=xlsxflow,exceljs` runs a subset, and a library still writing after `BENCH_TIMEOUT_MIN` minutes (default 10) is stopped. The 10M runs for SheetJS and excel4node used a 30-minute limit.
+Write benchmark: 10 numeric columns, at 100,000 rows (1M cells) and 1,000,000 rows (10M cells). Each library ran in its own process on Node v25.8.2 with a 4 GB heap limit, and "Heap" is what the heap still holds after the write, once garbage is collected. It is not the peak: a library that keeps the whole sheet in memory while it writes can still show a small number. XlsxFlow 1.3.1 and ExcelJS times are medians of five alternating runs (XlsxFlow was faster in all five at both sizes, by about 7% at 10M cells); the other libraries' times are medians of three runs at 1M cells and from one run at 10M. Measured on 29 December 2026 on a laptop with other apps open. Single runs varied by up to about 2×, so treat differences under about 20% as a tie. Reproduce with `npx tsx scripts/benchmark-competitors.ts` (inside `packages/core`, after `pnpm build`). `BENCH_ROWS=1000000` runs 10M cells, `BENCH_LIBS=xlsxflow,exceljs` runs a subset, and a library still writing after `BENCH_TIMEOUT_MIN` minutes (default 10) is stopped. The 10M runs for SheetJS and excel4node used a 30-minute limit and are from an earlier session (October 2026).
 
 1M cells:
 
 | Library | Write Time | File Size | Heap |
 |---|---|---|---|
-| **XlsxFlow** | **1,723 ms** | **2.9 MB** | **+2 MB** |
-| ExcelJS 4.4 (streaming writer) | 2,290 ms | 3.0 MB | +9 MB |
-| SheetJS 0.20.3, `compression: true` | 4,370 ms | 8.4 MB | +140 MB |
-| SheetJS 0.20.3, default options | 5,379 ms | 31.4 MB | +140 MB |
-| write-excel-file | 7,681 ms | 2.8 MB | +2 MB |
-| xlsx-populate | 9,852 ms | 2.9 MB | +114 MB |
-| excel4node | 14,973 ms | 3.1 MB | +205 MB |
+| **XlsxFlow** | **1,086 ms** | **2.9 MB** | **+2 MB** |
+| ExcelJS 4.4 (streaming writer) | 1,837 ms | 3.0 MB | +9 MB |
+| SheetJS 0.20.3, default options | 3,356 ms | 31.4 MB | +140 MB |
+| SheetJS 0.20.3, `compression: true` | 3,811 ms | 8.4 MB | +140 MB |
+| write-excel-file | 5,893 ms | 2.8 MB | +2 MB |
+| xlsx-populate | 9,099 ms | 2.9 MB | +114 MB |
+| excel4node | 17,527 ms | 3.1 MB | +205 MB |
 | msexcel-builder | fails to run (`Invalid character in name: fileVersion`) | | |
 
 10M cells:
 
 | Library | Write Time | File Size | Heap |
 |---|---|---|---|
-| **XlsxFlow** | **19.1 s** | **29.9 MB** | **+2 MB** |
-| ExcelJS 4.4 (streaming writer) | 20.5 s | 31.2 MB | +7 MB |
-| write-excel-file | 68.1 s | 29.3 MB | +1 MB |
-| xlsx-populate | 75.3 s | 30.0 MB | +1,118 MB |
+| **XlsxFlow** | **13.3 s** | **29.9 MB** | **+2 MB** |
+| ExcelJS 4.4 (streaming writer) | 14.3 s | 31.2 MB | +7 MB |
+| write-excel-file | 50.0 s | 29.3 MB | +1 MB |
+| xlsx-populate | 74.9 s | 30.0 MB | +1,118 MB |
 | SheetJS 0.20.3 (with and without compression) | not finished after 30 min | | |
 | excel4node | not finished after 30 min | | |
 
 Rows are pulled from an async generator. The writer only generates rows as fast as the output stream is consumed, so memory stays flat as row count grows.
 
-Read benchmark: a 100,000 × 10 file written by ExcelJS (shared strings, numbers, dates, booleans; 6.4 MB). Every library reads every cell. "Peak RSS" is the peak memory of the reading process. Median of three runs. Reproduce with `npx tsx scripts/benchmark-read-competitors.ts`.
+Read benchmark: a 100,000 × 10 file written by ExcelJS (shared strings, numbers, dates, booleans; 6.4 MB). Every library reads every cell. "Peak RSS" is the peak memory of the reading process. Medians of five runs with XlsxFlow 1.3.1. Reproduce with `npx tsx scripts/benchmark-read-competitors.ts`.
 
 | Library | Read Time | Peak RSS |
 |---|---|---|
-| **XlsxFlow** | **2,279 ms** | **96 MB** |
-| ExcelJS 4.4 (streaming reader) | 2,669 ms | 263 MB |
-| ExcelJS 4.4 | 3,680 ms | 667 MB |
-| SheetJS 0.20.3 | 6,091 ms | 549 MB |
+| **XlsxFlow** | **2,460 ms** | **99 MB** |
+| ExcelJS 4.4 (streaming reader) | 3,387 ms | 260 MB |
+| ExcelJS 4.4 | 4,298 ms | 722 MB |
+| SheetJS 0.20.3 | 6,371 ms | 549 MB |
 
 ---
 
