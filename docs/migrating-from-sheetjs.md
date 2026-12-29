@@ -10,7 +10,7 @@ npm install @xlsxflow/core
 ## Why switch
 
 - **The npm package is stuck.** `npm install xlsx` gets 0.18.5, from March 2022. npm audit reports two advisories against it, [CVE-2023-30533](https://github.com/advisories/GHSA-4r6h-8v6p-xvw6) (prototype pollution) and [CVE-2024-22363](https://github.com/advisories/GHSA-5pgg-2g8v-p4x9) (ReDoS). The fixed versions are published only on SheetJS's own CDN, so Dependabot and Renovate don't update them.
-- **Memory.** SheetJS reads the whole workbook into memory before you see the first cell, and builds the whole file in memory before writing it. XlsxFlow streams rows in and out, so memory stays flat: 10M cells are written and read back in CI with Node's heap capped at 32 MB.
+- **Memory.** SheetJS reads the whole workbook into memory before you see the first cell, and builds the whole file in memory before writing it. XlsxFlow streams rows in and out, so memory stays flat: 10M cells are written and read back in CI with `--max-old-space-size=32`, at a peak heap of 21 to 60 MB.
 - **Styles.** The Community Edition neither reads nor writes cell styles, and saving a file it read drops the styles that were there. XlsxFlow reads and writes fonts, fills, borders, alignment and number formats, plus conditional formats, validations, tables and images.
 - **Editing.** `SheetEditor` changes the cells you name and copies every other part of the file, charts and pivot tables included.
 

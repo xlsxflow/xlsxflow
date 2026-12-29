@@ -17,7 +17,7 @@ writer.addSheet('Sales', [['Region', 'Units'], ['North', 42]]);
 const blob = await new Response(writer.write()).blob();
 ```
 
-Use XlsxFlow when files are large, memory is limited (serverless, edge, browser), or you need to edit an existing workbook while keeping its styles, charts and tables. Writing 10 million cells takes about 13 seconds on Node, and works with the heap capped at 32 MB.
+Use XlsxFlow when files are large, memory is limited (serverless, edge, browser), or you need to edit an existing workbook while keeping its styles, charts and tables. Writing 10 million cells takes about 13 seconds on Node, and writing and reading them back peaks at 21 to 60 MB of heap.
 
 ## Docs
 

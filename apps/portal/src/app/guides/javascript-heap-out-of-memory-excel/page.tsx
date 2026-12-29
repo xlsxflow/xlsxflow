@@ -105,7 +105,8 @@ export default function HeapGuide() {
         <p>
           I wrote <a href={REPO} className={link}>XlsxFlow</a> for this case, so take this section with that in mind.
           It reads and writes .xlsx one row at a time with a single API, so there&apos;s no separate streaming mode to
-          switch to. Its CI writes and reads back 10 million cells with Node&apos;s heap capped at 32 MB. Writing:
+          switch to. Its CI writes and reads back 10 million cells with{" "}
+          <code className={code}>--max-old-space-size=32</code>, at a peak heap of 21 to 60 MB. Writing:
         </p>
         <pre className={pre}><code>{XLSXFLOW_WRITE}</code></pre>
         <p>Reading:</p>

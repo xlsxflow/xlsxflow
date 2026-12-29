@@ -9,7 +9,7 @@ npm install @xlsxflow/core
 
 ## Why switch
 
-- **Memory.** `workbook.xlsx.readFile` loads the whole workbook into memory. XlsxFlow streams rows in and out, so memory stays flat: 10M cells are written and read back in CI with Node's heap capped at 32 MB. ExcelJS has separate streaming classes, but they don't support everything the normal ones do.
+- **Memory.** `workbook.xlsx.readFile` loads the whole workbook into memory. XlsxFlow streams rows in and out, so memory stays flat: 10M cells are written and read back in CI with `--max-old-space-size=32`, at a peak heap of 21 to 60 MB. ExcelJS has separate streaming classes, but they don't support everything the normal ones do.
 - **Editing keeps the rest of the file.** ExcelJS rebuilds a file from its own model when it saves, so anything the model doesn't cover is lost. Loading a workbook with a chart or pivot tables and saving it again drops them. `SheetEditor` changes the cells you name and copies every other part of the file unchanged.
 - **Maintenance.** ExcelJS's last release, 4.4.0, came out in October 2023.
 - **Runtimes.** XlsxFlow uses Web APIs only, so the same code runs in Node, Bun, Deno, browsers and Cloudflare Workers.
