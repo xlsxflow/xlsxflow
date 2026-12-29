@@ -5,6 +5,15 @@
 ### Added
 
 - `parseCsv` takes `dates`, a list of formats such as `'yyyy-mm-dd'` or `'d/m/yyyy'`. Fields in one of them become `Date` values; without the option, dates stay text as before.
+- Reading and editing ZIP64 archives, which some programs write whatever the file's size, and which sheets over 4 GiB need.
+
+### Fixed
+
+- `SheetEditor` lost edits without an error when a sheet's file inside the package was named in another case than its relationship (`Sheet1.xml` and `sheet1.xml`), which Excel accepts.
+- Workbooks whose parts are named with backslashes, a leading slash or percent-encoding are read.
+- A sheet name written with a bare `>` is found, commented-out sheets are not listed, and workbook parts in UTF-16 are read.
+- A number too large to be a date, in a cell with a date format, stays a number. It stopped the whole sheet from being read.
+- A row number no sheet can have is an error. `streamToCsv` tried to write every blank line before it.
 
 ## 1.2.1
 

@@ -46,7 +46,7 @@ function odsDate(value: string): string | null {
 }
 
 // "PT14H04M30S" as a fraction of a day, shown like an .xlsx time-only cell
-function odsTime(value: string): string | null {
+function odsTime(value: string): string | number | null {
   const m = /^(-)?P(?:(\d+)D)?T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$/.exec(value);
   if (!m) return null;
   const seconds = (+(m[2] ?? 0) * 24 + +(m[3] ?? 0)) * 3600 + +(m[4] ?? 0) * 60 + +(m[5] ?? 0);

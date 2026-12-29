@@ -2,7 +2,7 @@ import { RandomAccessReader } from './random-access';
 import { ZipRandomAccessParser } from './zip-random-access';
 import { createXmlBatchParser, XmlToken } from './xml-stream';
 import { parseWorksheet, parseComments, ParseResult, RichTextCollector } from './worksheet-parser';
-import { resolveWorkbookParts, partRelationships, hyperlinkTargets, decodeXString, isDateFormatCode, attr, unescapeXml, xmlElements } from './utils';
+import { readXmlText, resolveWorkbookParts, partRelationships, hyperlinkTargets, decodeXString, isDateFormatCode, attr, unescapeXml, xmlElements } from './utils';
 import { parseThemeColors, colorResolver, applyFontElement, ColorResolver } from './style-reader';
 import { readSheetImages } from './image';
 import { BUILTIN_NUM_FMTS, DISPLAY_NUM_FMTS, isBuiltinDateFormat } from './number-format';
@@ -119,7 +119,7 @@ export class SheetReader {
     await zip.parseCentralDirectory();
     const max = options?.maxUncompressedBytes ?? DEFAULT_MAX_PART_BYTES;
     const readText = async (name: string) => zip.has(name)
-      ? this.readStreamToString(max !== Infinity ? (await zip.extractStream(name)).pipeThrough(createByteLimitStream(max)) : await zip.extractStream(name))
+      ? readXmlText(max !== Infinity ? (await zip.extractStream(name)).pipeThrough(createByteLimitStream(max)) : await zip.extractStream(name))
       : '';
     if (await isOds(zip, readText)) {
       const content = async () => { const st = await zip.extractStream('content.xml'); return max !== Infinity ? st.pipeThrough(createByteLimitStream(max)) : st; };
@@ -176,7 +176,7 @@ export class SheetReader {
     const limit = (st: ReadableStream<Uint8Array>, max = options?.maxUncompressedBytes ?? DEFAULT_MAX_PART_BYTES) =>
       max !== Infinity ? st.pipeThrough(createByteLimitStream(max)) : st;
     const readText = async (name: string) =>
-      zip.has(name) ? this.readStreamToString(limit(await zip.extractStream(name))) : '';
+      zip.has(name) ? readXmlText(limit(await zip.extractStream(name))) : '';
     if (await isOds(zip, readText)) {
       const content = async () => limit(await zip.extractStream('content.xml'), options?.maxUncompressedBytes ?? Infinity);
       return parseOds(content, readText, { sheetName: options?.sheetName, formulas: options?.formulas, formatted: options?.formatted, maxPaddingCells: options?.maxUncompressedBytes });
@@ -443,16 +443,5 @@ export class SheetReader {
     return { cellStyles: cellStyles.map(st => (st && Object.keys(st).length ? st : undefined)), color, formats };
   }
 
-  private async readStreamToString(stream: ReadableStream<Uint8Array>): Promise<string> {
-    const textDecoder = new TextDecoderStream();
-    const reader = stream.pipeThrough(textDecoder as any).getReader();
-    let result = '';
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      result += value;
-    }
-    return result;
-  }
 }
 
