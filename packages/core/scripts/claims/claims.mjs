@@ -258,6 +258,11 @@ export async function run(lib, fx) {
     eq(await collect(parseCsv(stream, { delimiter: ';' })), [['x', 1, false]]);
     eq(await collect(parseCsv('1,TRUE\n', { convert: false })), [['1', 'TRUE']]);
   });
+  await t('parseCsv: { dates } reads the listed formats, first match wins, impossible days stay text', async () => {
+    const csv = '2026-10-08,3/4/2026,"Oct 8, 2026",30/02/2026,8/10/2026 14:05,25-12-2026\n';
+    const dates = ['yyyy-mm-dd', 'd/m/yyyy', 'd/m/yyyy h:mm', 'mmm d, yyyy'];
+    eq(await collect(parseCsv(csv, { dates })), [[new Date('2026-10-08'), new Date('2026-04-03'), new Date('2026-10-08'), '30/02/2026', new Date('2026-10-08T14:05Z'), '25-12-2026']]);
+  });
   await t('CSV to .xlsx in one line', async () => {
     const xlsx = new SheetWriter().addSheet('Data', parseCsv('a,1\nb,2\n')).write();
     eq((await rows(await bytes(xlsx))).map((r) => r.cells), [['a', 1], ['b', 2]]);
