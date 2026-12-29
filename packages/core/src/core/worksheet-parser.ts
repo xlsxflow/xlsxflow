@@ -6,7 +6,8 @@ import type { CellStyle, DataValidation, RichTextRun, SheetImage } from './types
 
 export type CellValue = string | number | boolean | null;
 
-export function excelToIsoDate(serial: number, is1904: boolean = false): string {
+// A serial no Date can hold (1e300 in a date-formatted cell) stays the number it is
+export function excelToIsoDate(serial: number, is1904: boolean = false): string | number {
   let days = Math.floor(serial);
   // Excel stores times with ms precision; rounding avoids 18:29:59.999 for 18:30
   const timeMs = Math.round((serial - days) * 86400000);
@@ -22,7 +23,8 @@ export function excelToIsoDate(serial: number, is1904: boolean = false): string 
     epoch = Date.UTC(1899, 11, 30);
   }
 
-  return new Date(epoch + days * 86400000 + timeMs).toISOString();
+  const date = new Date(epoch + days * 86400000 + timeMs);
+  return isNaN(date.getTime()) ? serial : date.toISOString();
 }
 
 export interface SheetComment {
@@ -267,6 +269,9 @@ export function parseWorksheet(
               // A missing or unusable r ("abc", "0") means the row after the previous one
               const r = Number(token.attributes['r']);
               currentRowNumber = Number.isInteger(r) && r >= 1 ? r : currentRowNumber + 1;
+              // LibreOffice's largest sheets have 16,777,216 rows; past that, code that fills the gap before
+              // the row (streamToCsv) would never finish
+              if (currentRowNumber > 16777216) throw new Error(`Invalid row number ${currentRowNumber}: beyond the last row a sheet can have.`);
               if (token.attributes['hidden'] === '1' || token.attributes['hidden'] === 'true') {
                 hiddenRows.push(currentRowNumber);
               }
