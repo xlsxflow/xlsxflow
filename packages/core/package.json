@@ -76,8 +76,8 @@
     "@rollup/plugin-typescript": "^11.1.6",
     "@types/node": "^20.19.43",
     "@vitest/coverage-v8": "4.1.12",
-    "fast-check": "4.11.0",
-    "rollup": "^4.21.0",
+    "fast-check": "4.11.1",
+    "rollup": "^4.71.1",
     "rollup-plugin-dts": "^6.5.1",
     "typescript": "^5.5.4",
     "vitest": "^4.1.12"
