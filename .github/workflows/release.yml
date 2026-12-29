@@ -67,6 +67,9 @@ jobs:
           out="$RUNNER_TEMP/release" file="xlsxflow-core-$version.tgz"
           node packages/core/scripts/release-assets.mjs "$version" "$out"
           gh attestation verify "$out/$file" --bundle "$out/$file.intoto.jsonl" --digest-alg sha512 --repo "$GITHUB_REPOSITORY"
-          gh release create "v$version" "$out/$file" "$out/$file.intoto.jsonl" --title "$version" --notes-file "$out/notes.md" --target "$(cat "$out/commit")"
+          # A tag that exists says where the release goes. Naming an older commit as the target is refused (403)
+          # once the workflow files have changed since, as this token may not touch those.
+          if git ls-remote --exit-code origin "refs/tags/v$version"; then target=--verify-tag; else target="--target=$(cat "$out/commit")"; fi
+          gh release create "v$version" "$out/$file" "$out/$file.intoto.jsonl" --title "$version" --notes-file "$out/notes.md" "$target"
         env:
           GH_TOKEN: ${{ github.token }}
