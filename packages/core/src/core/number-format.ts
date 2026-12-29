@@ -24,8 +24,14 @@ export function formatValue(value: number | string | boolean | Date | null | und
   const [sec, signed] = pick(secs.slice(0, text ? secs.length - 1 : 3), value);
   if (!sec) return general(value);
   const neg = value < 0 && signed, x = Math.abs(value);
-  if (sec.date) return neg ? general(value) : fmtDate(sec.toks, x, date1904);
-  return (neg ? '-' : '') + fmtNumber(sec.toks, x);
+  if (sec.date) {
+    // Excel fills the cell with #### for a date it has no day for (negative, or past 9999-12-31), which
+    // says nothing as text: the number is given instead. Whole [h], [m] and [s] have no such limits.
+    const elapsed = sec.toks.every(t => t.t === 'lit' || t.t === 'elapsed' && !t.n);
+    if (!elapsed && (neg || x >= (date1904 ? 2957004 : 2958466))) return general(value);
+    return (neg ? '-' : '') + fmtDate(sec.toks, x, date1904);
+  }
+  return fmtNumber(sec.toks, x, neg ? '-' : '');
 }
 
 function toSerial(d: Date, date1904: boolean): number {
@@ -181,14 +187,14 @@ function fillDec(toks: Tok[], idx: number[], frac: string, out: string[]) {
   }
 }
 
-function fmtNumber(toks: Tok[], x: number): string {
+function fmtNumber(toks: Tok[], x: number, sign: string): string {
   const out = toks.map(t => t.t === 'general' ? general(x) : t.t === 'num' && (t.v === ',' || isPh(t)) ? '' : t.v);
   const idx = toks.flatMap((t, i) => isPh(t) ? [i] : []);
-  if (!idx.length) return out.join('');
+  if (!idx.length) return sign + out.join('');
   x *= 100 ** toks.filter(t => t.t === 'num' && t.v === '%').length;
 
   const slash = toks.findIndex(t => t.t === 'num' && t.v === '/');
-  if (slash > 0 && isPh(toks[slash - 1])) return fraction(toks, idx, slash, x, out);
+  if (slash > 0 && isPh(toks[slash - 1])) return fraction(toks, idx, slash, x, sign, out);
 
   const e = toks.findIndex(t => t.t === 'num' && t.v[0] === 'E');
   const end = e >= 0 ? e : toks.length;
@@ -198,18 +204,19 @@ function fmtNumber(toks: Tok[], x: number): string {
 
   if (e >= 0) {
     const ip = Math.max(intIdx.length, 1);
-    // with # in the integer part the exponent is a multiple of the integer digit count (engineering)
-    const eng = ip > 1 && intIdx.some(i => toks[i].v === '#');
-    const expOf = (p: number) => eng ? Math.floor(p / ip) * ip : p - ip + 1;
+    // the exponent is a multiple of the integer digit count (engineering notation)
+    const expOf = (p: number) => Math.floor(p / ip) * ip;
     let [ds, p] = x ? sig15(x) : ['0', 0];
     let exp = x ? expOf(p) : 0;
     let [mi, mf] = fixed(Number(`${ds[0]}.${ds.slice(1)}e${p - exp}`), decIdx.length);
     if (x && mi.length > p - exp + 1) { exp = expOf(++p); [mi, mf] = fixed(10 ** (p - exp), decIdx.length); }
+    if (!x) mi = '0'.repeat(ip);
+    if (!intIdx.length && dot >= 0) out[dot] = mi + '.';
     fillInt(toks, intIdx, mi, out);
     fillDec(toks, decIdx, mf, out);
     out[e] = 'E' + (exp < 0 ? '-' : toks[e].v === 'E+' ? '+' : '');
     fillInt(toks, idx.filter(i => i > e), String(Math.abs(exp)), out);
-    return out.join('');
+    return sign + out.join('');
   }
 
   // a comma with no digit placeholder after it scales by 1000, one between digits groups thousands
@@ -221,12 +228,15 @@ function fmtNumber(toks: Tok[], x: number): string {
     else if (i < intEnd && idx.some(j => j < i)) group = true;
   });
   const [int, frac] = fixed(x / 1000 ** scale, decIdx.length);
+  // digits with no placeholder of their own still show: 12.5 as .00 is 12.50
+  if (!intIdx.length && dot >= 0) out[dot] = int + '.';
   fillInt(toks, intIdx, int, out, group);
   fillDec(toks, decIdx, frac, out);
-  return out.join('');
+  // a number that rounds to zero loses its sign
+  return (/[1-9]/.test(int + frac) ? sign : '') + out.join('');
 }
 
-function fraction(toks: Tok[], idx: number[], slash: number, x: number, out: string[]): string {
+function fraction(toks: Tok[], idx: number[], slash: number, x: number, sign: string, out: string[]): string {
   let a = slash - 1;
   while (isPh(toks[a - 1])) a--;
   let b = slash + 1;
@@ -240,7 +250,7 @@ function fraction(toks: Tok[], idx: number[], slash: number, x: number, out: str
   const f = x - whole;
   if (fixedDen) { d = fixedDen; n = Math.round(f * d); }
   else {
-    [n, d] = bestFraction(f, 10 ** Math.min(denIdx.length, 15) - 1);
+    [n, d] = toFraction(f, 10 ** Math.min(denIdx.length, 15) - 1);
   }
   if (intIdx.length && n === d) { whole++; n = 0; }
 
@@ -251,36 +261,23 @@ function fraction(toks: Tok[], idx: number[], slash: number, x: number, out: str
     const p = toks[i].v;
     out[i] = fixedDen ? p : ds[k] ?? (p === '?' ? ' ' : p === '0' ? '0' : '');
   });
+  if (!intIdx.length && !n) sign = '';
   // a whole number blanks out the fraction but keeps its width
   if (intIdx.length && !n) for (let i = a; i < b; i++) out[i] = out[i].replace(/./g, ' ');
-  return out.join('');
+  return sign + out.join('');
 }
 
-// Best approximation of f in [0, 1) with a denominator up to max, smallest denominator on ties.
-// Continued fractions keep this to a few dozen steps; trying every denominator hung on codes like # ?/??????????.
-export function bestFraction(f: number, max: number): [number, number] {
-  let n = Math.round(f), d = 1, err = Math.abs(f - n);
-  const consider = (p: number, q: number) => {
-    const e = Math.abs(f - p / q);
-    if (q >= 1 && q <= max && (e < err - 1e-12 || Math.abs(e - err) <= 1e-12 && q < d)) { n = p; d = q; err = e; }
-  };
+// The last continued-fraction convergent of f with a denominator up to max. Not always the nearest
+// fraction, but the one Excel shows: 0.7 as # ?/? is 2/3, not 5/7.
+export function toFraction(f: number, max: number): [number, number] {
   let [p0, q0, p1, q1] = [0, 1, 1, 0];
-  let x = f;
-  for (let i = 0; i < 64 && err; i++) {
+  for (let x = f; ;) {
     const a = Math.floor(x);
-    const [p2, q2] = [a * p1 + p0, a * q1 + q0];
-    if (q2 > max) {
-      // the best within max may be a semiconvergent between the last two convergents
-      const k = Math.floor((max - q0) / q1);
-      for (const j of [k, Math.ceil(a / 2)]) if (j >= 1 && j <= k) consider(j * p1 + p0, j * q1 + q0);
-      break;
-    }
-    consider(p2, q2);
-    [p0, q0, p1, q1] = [p1, q1, p2, q2];
-    if (x - a < 1e-15) break;
+    if (a * q1 + q0 > max) return [p1, q1];
+    [p0, q0, p1, q1] = [p1, q1, a * p1 + p0, a * q1 + q0];
+    if (x - a < 5e-8) return [p1, q1];
     x = 1 / (x - a);
   }
-  return [n, d];
 }
 
 // Calendar date for an integer serial: [year, month, day, weekday]
