@@ -282,8 +282,8 @@ export async function run(lib, fx) {
     ok(c.some((r) => r.formatted?.some((x) => x !== undefined)), '.ods formatted empty');
     ok(c.some((r) => r.formulas?.some((x) => x)), '.ods formulas empty');
   });
-  await t('A password-protected file points to decryptWorkbook', async () => {
-    await throwsLike(() => rows(fx.encrypted), /decryptWorkbook/, 'encrypted');
+  await t('A password-protected file is rejected with an error that says so', async () => {
+    await throwsLike(() => rows(fx.encrypted), /password-protected/, 'encrypted');
   });
   await t('OdsWriter: values, dates, formulas with results, merges, widths, freeze, hidden sheets, properties', async () => {
     const ods = await bytes(new OdsWriter({ properties: { title: 'Report' } })
