@@ -4,12 +4,12 @@ import { Row, SheetOptions, CellValue, CellStyle } from './types';
 import { ZipStreamWriter } from './zip-stream-writer';
 import { StylePatcher } from './style-patcher';
 import {
-  AxisMap, createShiftTransform, mapComments, mapVml, mapDrawing, mapTable, mapChart, mapPivotCache, mapPivotTable, mapDefinedNames,
+  AxisMap, createShiftTransform, mapComments, mapVml, mapDrawing, mapTable, renameTableColumns, mapChart, mapPivotCache, mapPivotTable, mapDefinedNames,
   type ShiftOp, type ShiftMaps,
 } from './sheet-shift';
 import {
   readXmlText, resolveWorkbookParts, partRelationships, recalcOnOpen, attr, dirOf, relsPathOf, validateSheetName,
-  colIndex, colLetter, dateToSerial, MAX_ROWS, MAX_COLUMNS, checkCellText, encodeXString, shiftFormula, escapeXml, unescapeXml, escapeRe, xmlElements, type WorkbookParts } from './utils';
+  colIndex, colLetter, dateToSerial, usesDate1904, MAX_ROWS, MAX_COLUMNS, checkCellText, encodeXString, shiftFormula, escapeXml, unescapeXml, escapeRe, xmlElements, type WorkbookParts } from './utils';
 
 // A new cell value; null clears it. The object form sets a formula (leading "=" optional) or a value,
 // and can change the cell's style: only the style properties given change. With neither `value` nor
@@ -28,7 +28,7 @@ const styleOf = (edit: CellEdit) =>
 
 
 // The cell XML for an edit; `attrs` keeps the existing cell's style (s=...) and other attributes
-function editedCell(p: string, ref: string, attrs: string, edit: CellValue | { formula: string }): string {
+function editedCell(p: string, ref: string, attrs: string, edit: CellValue | { formula: string }, date1904: boolean): string {
   if (edit === null || edit === undefined) return `<${p}c r="${ref}"${attrs}/>`;
   if (typeof edit === 'number') {
     return isFinite(edit) ? `<${p}c r="${ref}"${attrs}><${p}v>${edit}</${p}v></${p}c>` : `<${p}c r="${ref}"${attrs} t="e"><${p}v>#NUM!</${p}v></${p}c>`;
@@ -36,7 +36,7 @@ function editedCell(p: string, ref: string, attrs: string, edit: CellValue | { f
   if (typeof edit === 'boolean') return `<${p}c r="${ref}"${attrs} t="b"><${p}v>${edit ? 1 : 0}</${p}v></${p}c>`;
   if (edit instanceof Date) {
     if (isNaN(edit.getTime())) throw new Error(`Invalid Date for cell ${ref}`);
-    return `<${p}c r="${ref}"${attrs}><${p}v>${dateToSerial(edit)}</${p}v></${p}c>`;
+    return `<${p}c r="${ref}"${attrs}><${p}v>${dateToSerial(edit, date1904)}</${p}v></${p}c>`;
   }
   if (typeof edit === 'object') return `<${p}c r="${ref}"${attrs}><${p}f>${escapeXml(edit.formula.replace(/^=/, ''))}</${p}f></${p}c>`;
   const text = escapeXml(encodeXString(checkCellText(edit, ref)));
@@ -182,6 +182,7 @@ export class SheetEditor {
         if (!/<(?:\w+:)?workbook\b/.test(parts.workbookXml)) {
           throw new Error('SheetEditor edits .xlsx and .xlsm files only: this one has no XML workbook part (an .xlsb or .ods file?).');
         }
+        const date1904 = usesDate1904(parts.workbookXml);
         // Parts rewritten whole, read back by later steps
         const overlay = new Map<string, string>();
         const read = async (path: string) => overlay.get(path) ?? readText(path);
@@ -269,6 +270,30 @@ export class SheetEditor {
           }
         }
 
+        // A table's columns are named after its header cells
+        for (const [path, edits] of editsByPath) {
+          for (const rel of await partRelationships(read, path, zipIn.nameOf)) {
+            if (rel.external || !rel.type.endsWith('/table') || !zipIn.has(rel.path)) continue;
+            const renamed = renameTableColumns(await read(rel.path), (r, c) => {
+              const edit = editsByPath.get(path)!.get(r)?.get(c);
+              const content = edit === undefined ? KEEP : contentOf(edit);
+              if (content === KEEP) return undefined;
+              if (content === null || content === undefined) return '';
+              if (content instanceof Date) return isNaN(content.getTime()) ? undefined : content.toISOString().replace(/T00:00:00\.000Z$/, '');
+              if (typeof content === 'object') return `=${content.formula.replace(/^=/, '')}`;
+              return typeof content === 'boolean' ? String(content).toUpperCase() : String(content);
+            });
+            if (!renamed) continue;
+            overlay.set(rel.path, renamed.xml);
+            const row = new Map(editsByPath.get(path)!.get(renamed.row));
+            for (const { col, name } of renamed.cells) {
+              const style = styleOf(row.get(col)!);
+              row.set(col, style ? { value: name, style } : name);
+            }
+            editsByPath.set(path, new Map([...editsByPath.get(path) ?? edits, [renamed.row, row]]));
+          }
+        }
+
         // Edited cells invalidate cached formula results
         if (editsByPath.size || added.size || appendByPath.size || this.deletions.size || rowMaps.size) {
           const { replace, drop } = await recalcOnOpen(read, parts, await read(parts.workbookPath));
@@ -302,7 +327,7 @@ export class SheetEditor {
           const ns = (root && attr(root[0], root[1] ? `xmlns:${root[1].slice(0, -1)}` : 'xmlns')) ?? 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
           const empty = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${escapeXml(ns)}"><sheetData/></worksheet>`;
           for (const [path, edits] of added) {
-            await zipOut.addFile(path, encode(decode(new Response(empty).body!).pipeThrough(this.createEditTransform(edits, patcher))));
+            await zipOut.addFile(path, encode(decode(new Response(empty).body!).pipeThrough(this.createEditTransform(edits, date1904, patcher))));
           }
         }
 
@@ -315,7 +340,7 @@ export class SheetEditor {
             checkSize(filename, options?.maxUncompressedBytes ?? Infinity);
             let text = decode(await zipIn.extractStream(filename));
             if (shift !== undefined) text = text.pipeThrough(createShiftTransform(shift, rowMaps));
-            if (edits || append) text = text.pipeThrough(this.createEditTransform(edits ?? new Map(), patcher, append));
+            if (edits || append) text = text.pipeThrough(this.createEditTransform(edits ?? new Map(), date1904, patcher, append));
             await zipOut.addFile(filename, encode(text));
           } else {
             // Untouched entries are copied without decompressing
@@ -337,7 +362,7 @@ export class SheetEditor {
   // Streams a worksheet, rewriting edited cells as their rows pass by and adding rows and cells
   // that did not exist. `append` rows (numbered from 1) go after the last row. Only one row at a
   // time is held in memory.
-  private createEditTransform(edits: EditedRows, patcher?: StylePatcher, append?: EditedRows): TransformStream<string, string> {
+  private createEditTransform(edits: EditedRows, date1904: boolean, patcher?: StylePatcher, append?: EditedRows): TransformStream<string, string> {
     const pending = [...edits.keys()].sort((a, b) => a - b);
     let next = 0;
     let lastRow = 0;         // number of the last row read, for rows without an r attribute
@@ -366,7 +391,7 @@ export class SheetEditor {
         return existing?.[2] !== undefined ? `<${p}c r="${ref}"${attrs}>${existing[2]}</${p}c>` : `<${p}c r="${ref}"${attrs}/>`;
       }
       // Keeps the style; drops the type and the metadata of rich values and dynamic arrays
-      return editedCell(p, ref, attrs.replace(/\s(?:t|vm|cm)="[^"]*"/g, ''), content);
+      return editedCell(p, ref, attrs.replace(/\s(?:t|vm|cm)="[^"]*"/g, ''), content, date1904);
     };
 
     const newRow = (r: number, rowEdits = edits.get(r)!) => {

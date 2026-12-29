@@ -3,7 +3,7 @@ import { StyleEngine, fontXml } from './style-engine';
 import { ConditionalFormatter } from './conditional-formatter';
 import { FormulaEngine, FormulaError } from './formula-engine';
 import { ZipStreamWriter } from './zip-stream-writer';
-import { encodeXString, colLetter, colIndex, dateToSerial, validateSheetName, defaultDateFormat, checkCellText, argb, escapeXml as escapeText, MAX_COLUMNS, MAX_ROWS } from './utils';
+import { encodeXString, attrText, colLetter, colIndex, dateToSerial, validateSheetName, defaultDateFormat, checkCellText, argb, escapeXml as escapeText, MAX_COLUMNS, MAX_ROWS } from './utils';
 import { imageInfo, drawingXml, type ImageInfo } from './image';
 
 const escapeXml = (val: unknown): string => escapeText(String(val)).replace(/'/g, '&apos;');
@@ -96,6 +96,8 @@ function validateDefinedName(name: string) {
 
 // Builds a complete .xlsx Uint8Array from structured row data.
 // Uses a pure JS ZIP writer (no dependencies) to pack OOXML parts.
+interface PlannedTable { sheet: number; id: number; table: TableOptions; columns: string[] }
+
 export class SheetWriter {
   private styleEngine = new StyleEngine();
   private conditionalFormatter = new ConditionalFormatter(style => this.styleEngine.registerDxf(style));
@@ -171,7 +173,7 @@ export class SheetWriter {
           }
           const parts: SheetParts = { links: [], comments: [] };
           const sheetTables = tables.filter(t => t.sheet === i);
-          await zip.addFile(`xl/worksheets/sheet${i + 1}.xml`, this.buildWorksheetXmlStream(sheet.rows, sheet.options, parts, sheetTables.length, Array.isArray(sheet.rows)));
+          await zip.addFile(`xl/worksheets/sheet${i + 1}.xml`, this.buildWorksheetXmlStream(sheet.rows, sheet.options, parts, sheetTables, Array.isArray(sheet.rows)));
           const images = sheet.options.images ?? [];
           const drawing = images.length ? ++drawings : 0;
           const rels = this.buildSheetRels(parts.links, drawing, parts.comments.length ? i + 1 : 0, sheetTables.map(t => t.id));
@@ -205,8 +207,8 @@ export class SheetWriter {
   }
 
   // Tables get workbook-wide ids; their header names come from the options or the header row
-  private planTables(): { sheet: number; id: number; table: TableOptions; columns: string[] }[] {
-    const plan: { sheet: number; id: number; table: TableOptions; columns: string[] }[] = [];
+  private planTables(): PlannedTable[] {
+    const plan: PlannedTable[] = [];
     const names = new Set<string>();
     this.sheets.forEach((sheet, i) => {
       const boxes: Box[] = [];
@@ -233,7 +235,8 @@ export class SheetWriter {
           columns = Array.from({ length: width }, (_, k) => {
             const cell = header[first + k];
             const v = isStyledCell(cell) ? cell.value : cell;
-            return v == null ? '' : String(v);
+            if (v instanceof Date && !isNaN(v.getTime())) return v.toISOString().replace(/T00:00:00\.000Z$/, '');
+            return v == null ? '' : typeof v === 'boolean' ? String(v).toUpperCase() : String(v);
           });
         }
         if (columns.length !== width) throw new Error(`Table "${table.name}" has ${width} columns but ${columns.length} names.`);
@@ -290,7 +293,7 @@ export class SheetWriter {
   }
 
   // Pull-based so rows are only generated as fast as the ZIP consumer drains them.
-  private buildWorksheetXmlStream(rows: Row[] | AsyncIterable<Row>, options: SheetOptions, parts: SheetParts, tables: number, evaluate: boolean): ReadableStream<Uint8Array> {
+  private buildWorksheetXmlStream(rows: Row[] | AsyncIterable<Row>, options: SheetOptions, parts: SheetParts, tables: PlannedTable[], evaluate: boolean): ReadableStream<Uint8Array> {
     const encoder = new TextEncoder();
     const chunks = this.worksheetXmlChunks(rows, options, parts, tables, evaluate);
     return new ReadableStream({
@@ -307,7 +310,7 @@ export class SheetWriter {
 
   // Hyperlink targets and comments are collected in `parts` for the parts written after the sheet
   // `evaluate`: the rows are an array loaded into the formula engine, so formulas get cached results
-  private async *worksheetXmlChunks(rows: Row[] | AsyncIterable<Row>, options: SheetOptions, parts: SheetParts, tables: number, evaluate: boolean): AsyncGenerator<string> {
+  private async *worksheetXmlChunks(rows: Row[] | AsyncIterable<Row>, options: SheetOptions, parts: SheetParts, tables: PlannedTable[], evaluate: boolean): AsyncGenerator<string> {
     const links = parts.links;
     const hyperlinks: string[] = [];
     const colCount = Math.max(options.columnWidths?.length ?? 0, options.columns?.length ?? 0);
@@ -369,6 +372,13 @@ export class SheetWriter {
 
     let ri = 0;
     
+    // Excel rejects a table whose header cells are not text equal to its column names
+    const headers = new Map<string, string>();
+    for (const { table, columns } of tables) {
+      const m = /^([A-Za-z]+)(\d+)/.exec(table.ref.replace(/\$/g, ''))!;
+      columns.forEach((name, k) => headers.set(colLetter(colIndex(m[1]) + k) + parseInt(m[2], 10), name));
+    }
+
     // Handle both Array and AsyncIterable
     const iterator = Symbol.asyncIterator in rows 
       ? (rows as AsyncIterable<Row>)[Symbol.asyncIterator]()
@@ -389,7 +399,9 @@ export class SheetWriter {
         if (rowOptions[nextRowOption]?.[0] === rowNum) nextRowOption++;
         const cellsXml = row.map((cell, ci) => {
           const colRef = colLetter(ci) + rowNum;
-          const styledCell: StyledCell = isStyledCell(cell) ? cell : { value: cell };
+          let styledCell: StyledCell = isStyledCell(cell) ? cell : { value: cell };
+          const header = headers.size ? headers.get(colRef) : undefined;
+          if (header !== undefined && !styledCell.richText) styledCell = { ...styledCell, value: header, formula: undefined };
           const val = styledCell.value;
           let cellStyle = styledCell.style;
           if (val instanceof Date && !cellStyle?.numFmt) {
@@ -535,7 +547,7 @@ export class SheetWriter {
     footer += pageSetupXml(page);
     if (options.images?.length) footer += `  <drawing r:id="rIdDrawing"/>\n`;
     if (parts.comments.length) footer += `  <legacyDrawing r:id="rIdVml"/>\n`;
-    if (tables) footer += `  <tableParts count="${tables}">${Array.from({ length: tables }, (_, k) => `<tablePart r:id="rIdTable${k + 1}"/>`).join('')}</tableParts>\n`;
+    if (tables.length) footer += `  <tableParts count="${tables.length}">${tables.map((_, k) => `<tablePart r:id="rIdTable${k + 1}"/>`).join('')}</tableParts>\n`;
 
     footer += `</worksheet>`;
     yield footer;
@@ -711,7 +723,7 @@ function vmlXml(comments: SheetParts['comments'], sheet: number): string {
 function tableXml(table: TableOptions, id: number, columns: string[]): string {
   const ref = table.ref.replace(/\$/g, '');
   const filter = table.autoFilter === false ? '' : `<autoFilter ref="${ref}"/>`;
-  const cols = columns.map((c, k) => `<tableColumn id="${k + 1}" name="${escapeXml(c)}"/>`).join('');
+  const cols = columns.map((c, k) => `<tableColumn id="${k + 1}" name="${attrText(c)}"/>`).join('');
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="${id}" name="${escapeXml(table.name)}" displayName="${escapeXml(table.name)}" ref="${ref}" totalsRowShown="0">` +
     `${filter}<tableColumns count="${columns.length}">${cols}</tableColumns>` +

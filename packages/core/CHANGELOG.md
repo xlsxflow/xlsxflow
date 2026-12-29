@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `SheetWriter` tables whose header row holds a number, date, logical value, formula or line break. Excel refused to open these files; such headers are now written as text, as Excel itself does.
+- `SheetEditor.setCells` on a table's header cell renames the table's column too. Excel refused to open the file.
+- `SheetEditor` writes dates in workbooks that count from 1904 (some files made in Excel for Mac) as the right day; they were four years late.
+- Formula thresholds of colour scales, data bars and icon sets follow inserted and deleted rows and columns.
+
 ## 1.3.0
 
 ### Added

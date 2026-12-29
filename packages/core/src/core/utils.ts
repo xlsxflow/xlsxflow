@@ -298,7 +298,8 @@ export function shiftFormula(formula: string, rows: number, cols: number): strin
 // Date -> Excel 1900-system serial (UTC). Serials 1..60 sit one day early because of Excel's
 // phantom 1900-02-29, mirroring excelToIsoDate on the read side.
 // Dates before 1900-01-01 have no serial in Excel; they come out as small/negative numbers.
-export function dateToSerial(d: Date): number {
+export function dateToSerial(d: Date, date1904 = false): number {
+  if (date1904) return (d.getTime() - Date.UTC(1904, 0, 1)) / 86400000;
   const serial = (d.getTime() - Date.UTC(1899, 11, 30)) / 86400000;
   return serial >= 2 && serial < 61 ? serial - 1 : serial;
 }
@@ -310,6 +311,12 @@ export function encodeXString(s: string): string {
     .replace(/_(?=x[0-9A-Fa-f]{4}_)/g, '_x005F_')
     .replace(/[\x00-\x08\x0B\x0C\r\x0E-\x1F\uFFFE\uFFFF]/g, c => `_x${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}_`);
 }
+
+// Text for an attribute, where a line break or tab would be read back as a space: Excel writes _x000a_
+export const attrText = (s: string) =>
+  escapeXml(encodeXString(s).replace(/[\n\t]/g, c => (c === '\n' ? '_x000a_' : '_x0009_')));
+
+export const usesDate1904 = (workbookXml: string) => /<(?:\w+:)?workbookPr\b[^>]*\bdate1904="(?:1|true)"/.test(workbookXml);
 
 // The format SheetWriter gives a date without one: the time only when there is one
 export const defaultDateFormat = (d: Date) => d.getTime() % 86400000 === 0 ? 'yyyy-mm-dd' : 'yyyy-mm-dd hh:mm:ss';

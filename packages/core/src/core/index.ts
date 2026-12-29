@@ -2,7 +2,7 @@ import { RandomAccessReader } from './random-access';
 import { ZipRandomAccessParser } from './zip-random-access';
 import { createXmlBatchParser, XmlToken } from './xml-stream';
 import { parseWorksheet, parseComments, ParseResult, RichTextCollector } from './worksheet-parser';
-import { readXmlText, resolveWorkbookParts, partRelationships, hyperlinkTargets, decodeXString, isDateFormatCode, attr, unescapeXml, xmlElements } from './utils';
+import { usesDate1904, readXmlText, resolveWorkbookParts, partRelationships, hyperlinkTargets, decodeXString, isDateFormatCode, attr, unescapeXml, xmlElements } from './utils';
 import { parseThemeColors, colorResolver, applyFontElement, ColorResolver } from './style-reader';
 import { readSheetImages } from './image';
 import { BUILTIN_NUM_FMTS, DISPLAY_NUM_FMTS, isBuiltinDateFormat } from './number-format';
@@ -199,7 +199,7 @@ export class SheetReader {
         ?? zip.getFiles().find(f => /^xl\/worksheets\/[^/]+\.xml$/.test(f));
       if (!worksheetZipPath) throw new Error("No worksheets found in ZIP.");
     }
-    const is1904 = /<(?:\w+:)?workbookPr\b[^>]*\bdate1904="(?:1|true)"/.test(parts.workbookXml);
+    const is1904 = usesDate1904(parts.workbookXml);
 
     // 2. Parse Styles (if exists). Colours can refer to the theme, only read when they are reported.
     const theme = (options?.styles || options?.richText) && parts.theme ? parseThemeColors(await readText(parts.theme)) : [];

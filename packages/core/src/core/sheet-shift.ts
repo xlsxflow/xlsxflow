@@ -1,5 +1,5 @@
 import {
-  mapFormulaRefs, shiftFormula, colIndex, colLetter, attr, escapeXml, unescapeXml, MAX_ROWS, MAX_COLUMNS, type RefRole,
+  mapFormulaRefs, shiftFormula, colIndex, colLetter, attr, attrText, decodeXString, escapeXml, unescapeXml, MAX_ROWS, MAX_COLUMNS, type RefRole,
 } from './utils';
 
 // Rows or columns inserted before `at`, or at..at+count-1 deleted (1-based; column 1 is A). Later
@@ -145,6 +145,9 @@ export function mapSheetXml(xml: string, sheet: string, maps: ShiftMaps): string
       }
       inner = inner.replace(/<((?:\w+:)?)(formula1|formula2|formula|f)>([^<]*)<\/\1\2>/g, (_m: string, fp: string, ftag: string, f: string) =>
         `<${fp}${ftag}>${escapeXml(mapFormula(unescapeXml(f), sheet, maps, anchor))}</${fp}${ftag}>`);
+      // Thresholds of colour scales, data bars and icon sets can be formulas
+      inner = inner.replace(/(<(?:\w+:)?cfvo\b[^>]*?\sval=")([^"]*)"/g, (m: string, pre: string, f: string) =>
+        isNaN(Number(f)) ? `${pre}${escapeXml(mapFormula(unescapeXml(f), sheet, maps, anchor))}"` : m);
       return whole.endsWith('/>') && !inner ? `<${p}${tag}${attrs}/>` : `<${p}${tag}${attrs}>${inner}</${p}${tag}>`;
     });
   xml = recount(xml, 'dataValidations', 'dataValidation');
@@ -385,6 +388,39 @@ export function mapDrawing(xml: string, s: SheetShift): string {
     }
     return `<${p}${tag}${attrs}>${inner}</${p}${tag}>`;
   });
+}
+
+// Excel rejects a table whose column names differ from its header cells. `edits` are the edited cells of the
+// table's sheet by row and column; returns the table with its columns renamed after them, and the names the
+// cells must show. As in Excel, a blank header is "Column1" and a repeated one gets a number.
+export function renameTableColumns(xml: string, edits: (row: number, col: number) => string | undefined) {
+  const open = /<(?:\w+:)?table\b[^>]*>/.exec(xml)?.[0] ?? '';
+  const ref = attr(open, 'ref');
+  if (!ref || attr(open, 'headerRowCount') === '0') return;
+  const row = firstRow(ref), first = firstCol(ref);
+  const names = [...xml.matchAll(/<(?:\w+:)?tableColumn\b[^>]*>/g)].map(m => decodeXString(attr(m[0], 'name') ?? ''));
+  const changed = names.flatMap((_, i) => {
+    const text = edits(row, first + i);
+    return text === undefined ? [] : [{ i, text }];
+  });
+  if (!changed.length) return;
+  const taken = new Set(names.filter((_, i) => !changed.some(c => c.i === i)).map(n => n.toLowerCase()));
+  const cells = changed.map(({ i, text }) => {
+    const blank = text.trim() === '';
+    let name = blank ? `Column${i + 1}` : text;
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${blank ? 'Column' : text}${n}`;
+    taken.add(name.toLowerCase());
+    names[i] = name;
+    return { col: first + i, name };
+  });
+  let k = 0;
+  return {
+    row, cells,
+    xml: xml.replace(/<(?:\w+:)?tableColumn\b[^>]*>/g, tag => {
+      const name = attrText(names[k++]);
+      return tag.replace(/(\sname\s*=\s*)(?:"[^"]*"|'[^']*')/, (_m, pre: string) => `${pre}"${name}"`);
+    }),
+  };
 }
 
 // A table's range follows its cells. Its columns follow theirs: deleted ones go, and inserted ones get
