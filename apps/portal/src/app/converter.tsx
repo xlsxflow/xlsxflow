@@ -12,7 +12,7 @@ const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.s
 const DELIMITERS: [string, string][] = [[",", "Comma"], [";", "Semicolon"], ["\t", "Tab"], ["|", "Pipe"]];
 const SPEC = {
   "csv-to-xlsx": { accept: ".csv,.tsv,.txt", test: /\.(csv|tsv|txt)$/i, kind: "CSV" },
-  "xlsx-to-csv": { accept: ".xlsx,.xlsm,.xls,.ods", test: /\.(xls[xm]?|ods)$/i, kind: "spreadsheet" },
+  "xlsx-to-csv": { accept: ".xlsx,.xlsm,.xlsb,.xls,.ods", test: /\.(xls[xmb]?|ods)$/i, kind: "spreadsheet" },
 };
 
 const size = (n: number) => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
@@ -121,7 +121,7 @@ export default function Converter({ mode }: { mode: Mode }) {
     if (!f) return;
     const id = ++run.current;
     setDone(null);
-    if (!spec.test.test(f.name)) { setFile(null); setError(`Choose a ${mode === "csv-to-xlsx" ? ".csv, .tsv or .txt" : ".xlsx, .xlsm, .xls or .ods"} file.`); return; }
+    if (!spec.test.test(f.name)) { setFile(null); setError(`Choose a ${mode === "csv-to-xlsx" ? ".csv, .tsv or .txt" : ".xlsx, .xlsm, .xlsb, .xls or .ods"} file.`); return; }
     setError(null);
     try {
       if (mode === "csv-to-xlsx") {
