@@ -154,7 +154,13 @@ import { SheetWriter, parseCsv } from '@xlsxflow/core';
 const xlsx = new SheetWriter().addSheet('Data', parseCsv(csvStream)).write();
 ```
 
-Quoted fields can hold delimiters, line breaks and `""`. Unquoted numbers and `TRUE`/`FALSE` become numbers and booleans, and empty fields become empty cells (`null`; a quoted `""` stays an empty string); `{ convert: false }` keeps everything else as text, and `{ delimiter: ';' }` sets the delimiter. Dates stay text, since CSV files do not say which date order they use.
+Quoted fields can hold delimiters, line breaks and `""`. Unquoted numbers and `TRUE`/`FALSE` become numbers and booleans, and empty fields become empty cells (`null`; a quoted `""` stays an empty string); `{ convert: false }` keeps everything else as text, and `{ delimiter: ';' }` sets the delimiter. Dates stay text, since CSV files do not say which date order they use, unless you list the formats to read as dates:
+
+```typescript
+parseCsv(csvStream, { dates: ['yyyy-mm-dd', 'd/m/yyyy', 'd/m/yyyy h:mm', 'mmm d, yyyy'] });
+```
+
+Formats use Excel's letters. One letter (`d`, `m`, `h`, `s`) takes one or two digits and two letters need both; `mmm` and `mmmm` are English month names, `yy` covers 1930 to 2029, `.000` is a fraction of a second, and `AM/PM` makes the hour a 12-hour one. The whole field has to fit, quoted or not, and the first format that fits wins, so list `d/m/yyyy` or `m/d/yyyy` first to settle `3/4/2026`. Matches become `Date` values in UTC. Text that fits no format, or names no real day (`30/02/2026`), stays text.
 
 ### .xls and .ods Files
 

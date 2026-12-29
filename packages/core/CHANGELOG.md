@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `parseCsv` takes `dates`, a list of formats such as `'yyyy-mm-dd'` or `'d/m/yyyy'`. Fields in one of them become `Date` values; without the option, dates stay text as before.
+
 ## 1.2.1
 
 ### Changed
