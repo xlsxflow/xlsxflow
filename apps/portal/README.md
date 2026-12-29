@@ -15,7 +15,7 @@ pnpm build && npx wrangler@4 dev          # site and Worker on http://localhost:
 
 | Variable | Value |
 |---|---|
-| `POLAR_ACCESS_TOKEN` | Polar organisation access token with read access to orders |
+| `POLAR_ACCESS_TOKEN` | Polar organisation access token with the `orders:read` scope. When it expires or is revoked, no buyer can get a key |
 | `POLAR_PRODUCT_ID` | ID of the Pro product |
 | `POLAR_API_URL` | `https://sandbox-api.polar.sh/v1/orders` for a sandbox token. Production is the default |
 | `ALLOW_SANDBOX` | `1` to accept sandbox orders. Sandbox orders are free, so never set it on the live site |
@@ -41,6 +41,16 @@ the shell history. Then, for every release:
 ```bash
 pnpm build && npx wrangler@4 deploy
 ```
+
+Then check that the key service can reach Polar, by asking for an order that doesn't exist:
+
+```bash
+curl -X POST https://www.xlsxflow.workers.dev/api/licence -H "Content-Type: application/json" -d '{"orderId":"00000000-0000-4000-8000-000000000000","email":"test@example.com"}'
+```
+
+"Order not found or invalid." is the right answer. "Something went wrong on our side" means Polar refused the
+request: `npx wrangler@4 tail` shows why, and a `401` means `POLAR_ACCESS_TOKEN` needs replacing. `node worker/check.ts`
+tests the Worker against a stand-in for Polar.
 
 The site is served at `https://xlsxflow.<your-subdomain>.workers.dev`. To use your own domain, add it under
 the Worker's Settings → Domains & Routes in the Cloudflare dashboard. Security headers are in `public/_headers`.

@@ -21,15 +21,16 @@ const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).rep
 
 // Keys are `<payload>.<signature>` (base64url), signed with Ed25519. @xlsxflow/pro verifies them
 // offline against the public key in its license.ts.
-async function createLicenseKey(orderId: string, privateKey: string): Promise<string> {
+// `orderedAt` starts the year of updates, so asking for the key again later doesn't extend it.
+async function createLicenseKey(orderId: string, orderedAt: Date, privateKey: string): Promise<string> {
   const der = Uint8Array.from(atob(privateKey), c => c.charCodeAt(0));
   const key = await crypto.subtle.importKey("pkcs8", der, { name: "Ed25519" }, false, ["sign"]);
-  const payload = base64url(new TextEncoder().encode(JSON.stringify({ orderId, tier: "pro", issuedAt: new Date().toISOString() })));
+  const payload = base64url(new TextEncoder().encode(JSON.stringify({ orderId, tier: "pro", issuedAt: orderedAt.toISOString() })));
   const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", key, new TextEncoder().encode(payload)));
   return `${payload}.${base64url(signature)}`;
 }
 
-type Order = { id?: unknown; checkout_id?: unknown; customer?: { email?: unknown }; product_id?: unknown; status?: unknown };
+type Order = { id?: unknown; created_at?: unknown; checkout_id?: unknown; customer?: { email?: unknown }; product_id?: unknown; status?: unknown };
 type Result = { success: true; license: string } | { success: false; error: string; pending?: true };
 
 async function issueLicence(body: unknown, env: Env): Promise<Result> {
@@ -89,7 +90,9 @@ async function issueLicence(body: unknown, env: Env): Promise<Result> {
       throw new Refusal(`This order is ${typeof order.status === "string" ? order.status.replace(/_/g, " ") : "not paid"}.`);
     }
 
-    return { success: true, license: await createLicenseKey(orderId, privateKey) };
+    const orderedAt = new Date(typeof order.created_at === "string" ? order.created_at : NaN);
+    if (isNaN(orderedAt.getTime())) throw new Error("Polar returned an order without a date.");
+    return { success: true, license: await createLicenseKey(orderId, orderedAt, privateKey) };
   } catch (error) {
     if (error instanceof Refusal) return { success: false, error: error.message };
     console.error("Licence request failed:", error);
