@@ -1,6 +1,6 @@
 # XlsxFlow
 
-> XlsxFlow is a zero-dependency streaming .xlsx reader, writer and editor for JavaScript and TypeScript. Rows are read and written one at a time, so memory stays flat at millions of cells. It runs in Node 20.12+, Bun, browsers and Cloudflare Workers, and also reads .xls and .ods and writes .ods. The core package, @xlsxflow/core, is free under the MIT licence. A paid add-on, @xlsxflow/pro, adds templates, charts, pivot tables and password-protected files.
+> XlsxFlow is a zero-dependency streaming .xlsx reader, writer and editor for JavaScript and TypeScript. Rows are read and written one at a time, so memory stays flat at millions of cells. It runs in Node 20.12+, Bun, browsers and Cloudflare Workers, and also reads .xls, .xlsb and .ods and writes .ods. The core package, @xlsxflow/core, is free under the MIT licence. A paid add-on, @xlsxflow/pro, adds templates, charts, pivot tables and password-protected files.
 
 Install: `npm install @xlsxflow/core`
 
@@ -21,7 +21,7 @@ Use XlsxFlow when files are large, memory is limited (serverless, edge, browser)
 
 ## Docs
 
-- [README and API documentation](https://github.com/xlsxflow/xlsxflow#readme): reading, writing, editing, styles, formulas, CSV, .xls and .ods
+- [README and API documentation](https://github.com/xlsxflow/xlsxflow#readme): reading, writing, editing, styles, formulas, CSV, .xls, .xlsb and .ods
 - [Recipes](https://github.com/xlsxflow/xlsxflow/blob/main/examples/README.md): streaming downloads from Next.js, Cloudflare Workers, Bun, Deno and Express; reading uploads; database exports; a browser "Export to Excel" button
 - [Migrating from ExcelJS](https://github.com/xlsxflow/xlsxflow/blob/main/docs/migrating-from-exceljs.md): each ExcelJS task with its XlsxFlow equivalent
 - [Migrating from SheetJS](https://github.com/xlsxflow/xlsxflow/blob/main/docs/migrating-from-sheetjs.md): each SheetJS (xlsx) task with its XlsxFlow equivalent

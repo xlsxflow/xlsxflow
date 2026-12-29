@@ -3,8 +3,8 @@ import Converter from "../converter";
 import PageShell, { REPO, link } from "../page-shell";
 
 export const metadata: Metadata = {
-  title: "Excel to CSV converter (.xlsx, .xls, .ods), in your browser · XlsxFlow",
-  description: "Convert an Excel .xlsx, .xls or .ods sheet to CSV in your browser. Nothing is uploaded; pick the sheet and the separator.",
+  title: "Excel to CSV converter (.xlsx, .xls, .xlsb, .ods), in your browser · XlsxFlow",
+  description: "Convert an Excel .xlsx, .xls, .xlsb or .ods sheet to CSV in your browser. Nothing is uploaded; pick the sheet and the separator.",
   alternates: { canonical: "/xlsx-to-csv" },
   openGraph: { title: "Excel to CSV converter · XlsxFlow", url: "/xlsx-to-csv" },
 };
@@ -23,7 +23,7 @@ export default function XlsxToCsv() {
         <div className="flex flex-col gap-4">
           <h1 className="display text-[clamp(40px,6vw,64px)]">Excel to CSV converter</h1>
           <p className="text-lg text-muted max-w-[60ch]">
-            Save a sheet from an .xlsx, .xls or .ods file as CSV. It runs in your browser, so the file never leaves your
+            Save a sheet from an .xlsx, .xls, .xlsb or .ods file as CSV. It runs in your browser, so the file never leaves your
             computer, and rows are read one at a time, so large workbooks work too.
           </p>
         </div>
